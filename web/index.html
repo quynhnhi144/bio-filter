@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bio Filter</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --card: #ffffff; --text: #1b1f24; --muted: #5b6573; --line: #e3e6ea;
+    --accent: #3b5bfd; --accent-text: #ffffff; --ok: #1f8a4c; --warn: #b26a00; --bad: #c62828;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #101317; --card: #181c21; --text: #e8eaed; --muted: #9aa4b1; --line: #2a3038;
+            --accent: #6f86ff; --accent-text: #0d1017; --ok: #4cc584; --warn: #f0b350; --bad: #ff7a7a; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 640px; margin: 0 auto; padding: 32px 16px 64px; }
+  h1 { font-size: 24px; margin: 0 0 4px; }
+  .sub { color: var(--muted); margin: 0 0 24px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 20px; margin-bottom: 16px; }
+  .actions { display: flex; gap: 12px; flex-wrap: wrap; }
+  button, .btn { appearance: none; border: 1px solid var(--line); background: var(--card); color: var(--text);
+                 border-radius: 8px; padding: 10px 16px; font: inherit; cursor: pointer; text-decoration: none; }
+  .primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); font-weight: 600; font-size: 16px; padding: 12px 22px; }
+  button:disabled { opacity: .55; cursor: progress; }
+  #status { margin-top: 14px; min-height: 1.5em; color: var(--muted); }
+  #status.ok { color: var(--ok); } #status.bad { color: var(--bad); }
+  h2 { font-size: 16px; margin: 0 0 12px; }
+  ul.runs { list-style: none; margin: 0; padding: 0; }
+  ul.runs li { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-top: 1px solid var(--line); }
+  ul.runs li:first-child { border-top: 0; }
+  ul.runs a { color: var(--accent); }
+  .tag { font-size: 13px; white-space: nowrap; }
+  .tag.success { color: var(--ok); } .tag.failure, .tag.cancelled { color: var(--bad); } .tag.running { color: var(--warn); }
+  details summary { cursor: pointer; font-weight: 600; }
+  label { display: block; margin: 12px 0 4px; font-size: 13px; color: var(--muted); }
+  input { width: 100%; padding: 9px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--text); font: inherit; }
+  .hint { font-size: 13px; color: var(--muted); margin: 8px 0 0; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Bio Filter</h1>
+  <p class="sub">Tìm account Instagram / TikTok có keyword (UGC) trong tên, bio hoặc link bio, rồi ghi vào Google Sheet theo ngày.</p>
+
+  <section class="card">
+    <div class="actions">
+      <button id="run" class="primary">▶ Chạy hôm nay</button>
+      <a id="sheet" class="btn" target="_blank" rel="noopener" hidden>Mở Google Sheet</a>
+    </div>
+    <div id="status"></div>
+  </section>
+
+  <section class="card">
+    <h2>Các lần chạy gần đây</h2>
+    <ul id="runs" class="runs"><li>Chưa tải được, kiểm tra phần Cài đặt bên dưới.</li></ul>
+    <p class="hint">Bấm vào từng lần chạy để xem tóm tắt: số account tìm được, chi phí Apify, ghi chú lỗi.</p>
+  </section>
+
+  <section class="card">
+    <details id="settings">
+      <summary>Cài đặt</summary>
+      <label for="owner">GitHub owner (tên account / tổ chức)</label>
+      <input id="owner" autocomplete="off">
+      <label for="repo">Tên repository</label>
+      <input id="repo" autocomplete="off">
+      <label for="token">GitHub token (fine-grained, chỉ quyền Actions: Read and write cho repo này)</label>
+      <input id="token" type="password" autocomplete="off">
+      <label for="sheetUrl">Link Google Sheet</label>
+      <input id="sheetUrl" autocomplete="off" placeholder="https://docs.google.com/spreadsheets/d/...">
+      <div class="actions" style="margin-top:14px"><button id="save">Lưu</button></div>
+      <p class="hint">Token chỉ lưu trong trình duyệt này, không gửi đi đâu ngoài api.github.com. Dùng máy chung thì đừng lưu.</p>
+    </details>
+  </section>
+</main>
+
+<script>
+const WORKFLOW = "run.yml";
+const BRANCH = "main";
+const KEYS = ["owner", "repo", "token", "sheetUrl"];
+const $ = (id) => document.getElementById(id);
+
+function load() {
+  const cfg = {};
+  for (const k of KEYS) {
+    try { cfg[k] = localStorage.getItem("biofilter." + k) || ""; } catch { cfg[k] = ""; }
+  }
+  // Hosted on <owner>.github.io/<repo>/ → prefill from the URL.
+  const m = location.hostname.match(/^([^.]+)\.github\.io$/);
+  if (m && !cfg.owner) cfg.owner = m[1];
+  if (m && !cfg.repo) cfg.repo = location.pathname.split("/").filter(Boolean)[0] || "";
+  return cfg;
+}
+
+function save() {
+  for (const k of KEYS) {
+    try { localStorage.setItem("biofilter." + k, $(k).value.trim()); } catch {}
+  }
+  render();
+  refreshRuns();
+}
+
+function cfg() { return Object.fromEntries(KEYS.map((k) => [k, $(k).value.trim()])); }
+
+function render() {
+  const c = cfg();
+  $("sheet").hidden = !c.sheetUrl;
+  if (c.sheetUrl) $("sheet").href = c.sheetUrl;
+  if (!c.owner || !c.repo || !c.token) $("settings").open = true;
+}
+
+function setStatus(text, kind = "") { $("status").textContent = text; $("status").className = kind; }
+
+async function gh(path, opts = {}) {
+  const c = cfg();
+  const res = await fetch(`https://api.github.com/repos/${c.owner}/${c.repo}${path}`, {
+    ...opts,
+    headers: { Accept: "application/vnd.github+json", Authorization: `Bearer ${c.token}`,
+               "X-GitHub-Api-Version": "2022-11-28", ...(opts.headers || {}) },
+  });
+  if (!res.ok) throw new Error(`GitHub trả về ${res.status}: ${(await res.text()).slice(0, 200)}`);
+  return res.status === 204 ? null : res.json();
+}
+
+const LABEL = { success: "✓ Xong", failure: "✗ Lỗi", cancelled: "Đã huỷ" };
+
+async function refreshRuns() {
+  const c = cfg();
+  if (!c.owner || !c.repo || !c.token) return [];
+  try {
+    const data = await gh(`/actions/workflows/${WORKFLOW}/runs?per_page=6`);
+    const runs = data.workflow_runs || [];
+    $("runs").innerHTML = runs.length ? "" : "<li>Chưa có lần chạy nào.</li>";
+    for (const r of runs) {
+      const state = r.status === "completed" ? r.conclusion : "running";
+      const li = document.createElement("li");
+      const a = document.createElement("a");
+      a.href = r.html_url; a.target = "_blank"; a.rel = "noopener";
+      a.textContent = new Date(r.created_at).toLocaleString("vi-VN");
+      const tag = document.createElement("span");
+      tag.className = "tag " + state;
+      tag.textContent = LABEL[state] || "Đang chạy…";
+      li.append(a, tag);
+      $("runs").append(li);
+    }
+    return runs;
+  } catch (e) {
+    $("runs").innerHTML = "";
+    const li = document.createElement("li"); li.textContent = e.message; $("runs").append(li);
+    return [];
+  }
+}
+
+async function run() {
+  const c = cfg();
+  if (!c.owner || !c.repo || !c.token) { $("settings").open = true; setStatus("Điền phần Cài đặt trước.", "bad"); return; }
+  $("run").disabled = true;
+  const startedAt = Date.now();
+  try {
+    await gh(`/actions/workflows/${WORKFLOW}/dispatches`, { method: "POST", body: JSON.stringify({ ref: BRANCH }) });
+    setStatus("Đã gửi yêu cầu, đang chờ GitHub bắt đầu chạy…");
+    for (let i = 0; i < 180; i++) {          // poll up to ~15 minutes
+      await new Promise((r) => setTimeout(r, 5000));
+      const runs = await refreshRuns();
+      const mine = runs.find((r) => new Date(r.created_at).getTime() >= startedAt - 60000);
+      if (!mine) continue;
+      if (mine.status !== "completed") { setStatus("Đang chạy… thường mất 1–5 phút."); continue; }
+      if (mine.conclusion === "success") setStatus("Xong! Mở Google Sheet để xem tab của hôm nay.", "ok");
+      else setStatus("Lần chạy bị lỗi, bấm vào nó trong danh sách để xem chi tiết.", "bad");
+      return;
+    }
+    setStatus("Vẫn đang chạy, xem trạng thái trong danh sách bên dưới.");
+  } catch (e) {
+    setStatus(e.message, "bad");
+  } finally {
+    $("run").disabled = false;
+  }
+}
+
+const initial = load();
+for (const k of KEYS) $(k).value = initial[k];
+$("save").addEventListener("click", save);
+$("run").addEventListener("click", run);
+render();
+refreshRuns();
+</script>
+</body>
+</html>

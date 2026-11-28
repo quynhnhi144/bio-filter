@@ -1,0 +1,29 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["biofilter*"]
+
+[project]
+name = "bio-filter"
+version = "0.1.0"
+description = "Find Instagram/TikTok accounts whose name, bio or bio link matches a keyword (UGC) and log them to Google Sheets"
+requires-python = ">=3.11"
+
+# `biofilter/core` is pure-stdlib. The adapters add HTTP (requests) and Google Sheets
+# (gspread + google-auth). tzdata keeps zoneinfo working on Windows.
+dependencies = [
+    "requests>=2.31",
+    "gspread>=6.0",
+    "google-auth>=2.20",
+    "python-dotenv>=1.0",
+    "tzdata>=2024.1",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]

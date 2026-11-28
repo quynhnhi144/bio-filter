@@ -1,0 +1,53 @@
+name: Bio filter run
+
+on:
+  # The web page's button (and the "Run workflow" button on GitHub) triggers this.
+  workflow_dispatch:
+  # Uncomment to also run automatically every day at 08:00 Vietnam time (01:00 UTC).
+  # schedule:
+  #   - cron: "0 1 * * *"
+
+# Never two runs at once — both would read the same _seen tab and write duplicates.
+concurrency:
+  group: bio-filter-run
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - run: pip install .
+      - run: python -m biofilter.run
+        env:
+          # Secrets (Settings → Secrets and variables → Actions → Secrets)
+          GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
+          SHEET_ID: ${{ secrets.SHEET_ID }}
+          BRAVE_API_KEY: ${{ secrets.BRAVE_API_KEY }}
+          APIFY_TOKEN: ${{ secrets.APIFY_TOKEN }}
+          IG_GRAPH_TOKEN: ${{ secrets.IG_GRAPH_TOKEN }}
+          IG_USER_ID: ${{ secrets.IG_USER_ID }}
+          # Variables (same page → Variables tab); empty = default from biofilter/config.py
+          MATCH_KEYWORDS: ${{ vars.MATCH_KEYWORDS }}
+          QUERIES_PER_RUN: ${{ vars.QUERIES_PER_RUN }}
+          PLATFORMS: ${{ vars.PLATFORMS }}
+          TIMEZONE: ${{ vars.TIMEZONE }}
+          BRAVE_PAGES: ${{ vars.BRAVE_PAGES }}
+          APIFY_CYCLE_CAP_USD: ${{ vars.APIFY_CYCLE_CAP_USD }}
+          APIFY_QUERIES_PER_RUN: ${{ vars.APIFY_QUERIES_PER_RUN }}
+          APIFY_IG_ACTOR: ${{ vars.APIFY_IG_ACTOR || 'maximedupre~instagram-user-search-scraper' }}
+          APIFY_IG_INPUT: ${{ vars.APIFY_IG_INPUT || '{"queries":["{query}"],"maxResults":"{limit}"}' }}
+          APIFY_IG_PRICE_PER_1000: ${{ vars.APIFY_IG_PRICE_PER_1000 }}
+          APIFY_TIKTOK_ACTOR: ${{ vars.APIFY_TIKTOK_ACTOR || 'clockworks~tiktok-scraper' }}
+          APIFY_TIKTOK_INPUT: ${{ vars.APIFY_TIKTOK_INPUT || '{"searchQueries":["{query}"],"searchSection":"/user","resultsPerPage":"{limit}"}' }}
+          APIFY_TIKTOK_PRICE_PER_1000: ${{ vars.APIFY_TIKTOK_PRICE_PER_1000 }}
+          GRAPH_API_VERSION: ${{ vars.GRAPH_API_VERSION }}
