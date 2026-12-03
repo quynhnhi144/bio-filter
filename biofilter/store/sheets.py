@@ -34,7 +34,8 @@ class SheetStore:
         try:
             return self.book.worksheet(title)
         except gspread.WorksheetNotFound:
-            ws = self.book.add_worksheet(title, rows=1, cols=len(header), index=index)
+            # 2 rows, not 1: Sheets refuses to freeze every row of a tab.
+            ws = self.book.add_worksheet(title, rows=2, cols=len(header), index=index)
             ws.update(values=[header], range_name="A1")
             ws.freeze(rows=1)
             if hidden:
