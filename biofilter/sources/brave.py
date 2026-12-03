@@ -2,65 +2,44 @@
 
 Only sees profiles Brave has indexed, and the snippet may be an old bio; IG profiles
 get a fresh bio from the Graph API afterwards when that is configured.
+Pricing: $5 credit/month (~1,000 requests), card required → capped by BRAVE_MONTHLY_CAP.
 """
-
-import html
-import re
 
 import requests
 
-from biofilter.core.links import INSTAGRAM, TIKTOK, parse_profile_url
 from biofilter.models import Profile
+from biofilter.sources.serp import MeteredSource, profile_from_serp, site_query
 
 API_URL = "https://api.search.brave.com/res/v1/web/search"
-SITES = {INSTAGRAM: "instagram.com", TIKTOK: "tiktok.com"}
 PAGE_SIZE = 20  # Brave's max per request
-
-# "Jenni | UGC | Digital Marketing (@ugcbyjennikonen) • Instagram photos and videos"
-_TITLE_NAME = re.compile(r"^(?P<name>.*?)\s*\(@[^)]+\)")
-_TAGS = re.compile(r"<[^>]+>")
-
-
-def _clean(text: str) -> str:
-    return html.unescape(_TAGS.sub("", text or "")).strip()
 
 
 def profile_from_result(result: dict, query: str) -> Profile | None:
-    parsed = parse_profile_url(result.get("url", ""))
-    if not parsed:
-        return None
-    platform, username = parsed
-    title = _clean(result.get("title", ""))
-    m = _TITLE_NAME.match(title)
-    return Profile(
-        platform=platform,
-        username=username,
-        name=m.group("name").strip() if m else "",
-        bio=_clean(result.get("description", "")),
-        source="brave",
-        query=query,
-    )
+    return profile_from_serp(result.get("url", ""), result.get("title", ""),
+                             result.get("description", ""), query, "brave")
 
 
-class BraveSearch:
+class BraveSearch(MeteredSource):
     name = "brave"
 
-    def __init__(self, api_key: str, platforms: list[str], pages: int = 1, session: requests.Session | None = None):
+    def __init__(self, api_key: str, platforms: list[str], pages: int = 1,
+                 monthly_cap: int | None = None, session: requests.Session | None = None):
+        super().__init__(monthly_cap, session)
         self.api_key = api_key
         self.platforms = platforms
         self.pages = pages
-        self.session = session or requests.Session()
 
     def search(self, query: str) -> list[Profile]:
         out: list[Profile] = []
         for platform in self.platforms:
             for page in range(self.pages):
-                resp = self.session.get(
+                resp = self._get(
                     API_URL,
-                    params={"q": f"site:{SITES[platform]} {query}", "count": PAGE_SIZE, "offset": page},
+                    params={"q": site_query(platform, query), "count": PAGE_SIZE, "offset": page},
                     headers={"X-Subscription-Token": self.api_key, "Accept": "application/json"},
-                    timeout=30,
                 )
+                if resp is None:
+                    return out
                 resp.raise_for_status()
                 results = resp.json().get("web", {}).get("results", [])
                 for r in results:

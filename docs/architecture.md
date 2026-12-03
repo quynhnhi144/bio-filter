@@ -6,7 +6,7 @@
 config/search_queries.txt
         │  pick_queries(): chọn N từ khoá lâu chưa chạy nhất, bỏ qua từ khoá đang "nghỉ"
         ▼
-① TÌM         Brave (site:instagram.com / site:tiktok.com <từ khoá>)
+① TÌM         Searlo, Brave (site:instagram.com / site:tiktok.com <từ khoá>), mỗi bên có trần lượt/tháng
               Apify (chỉ APIFY_QUERIES_PER_RUN từ khoá đầu, trong ngân sách hôm nay)
         ▼     gộp theo link chuẩn hoá (core/links.py)
 ② BỎ TRÙNG    bỏ mọi link đã có trong _seen → không tốn tiền tra lại
@@ -19,7 +19,16 @@ config/search_queries.txt
 ⑤ GHI         tab <dd-mm-yyyy>: chỉ account khớp
               _seen: MỌI account đã kiểm tra (khớp hay không)
               _keywords: thống kê từ khoá · _usage: 1 dòng/lần chạy (kèm chi phí Apify)
+              _quota: số lượt đã dùng theo (tháng, search engine)
 ```
+
+## Trần lượt search engine (`sources/serp.py`)
+- Trước khi gọi một engine, pipeline đọc `_quota` để biết tháng này đã dùng bao nhiêu, rồi đặt
+  `allowance = trần − đã dùng`. Hết thì bỏ qua engine đó, ghi chú lại và chạy tiếp các nguồn khác.
+- Mỗi request được đếm **trước khi gửi**: lỗi mạng cũng tính, để chỉ có thể dùng ít hơn trần,
+  không bao giờ nhiều hơn. Riêng các phản hồi mà Searlo không tính phí (402 hết credit, 400 quá trang)
+  thì được trả lại lượt.
+- Bị giới hạn tốc độ (429) thì chờ một chút rồi thử lại đúng một lần.
 
 ## Quy tắc phân lớp (giống `app/clinical` của neonatal-care)
 - `biofilter/core/` **không I/O**: không mạng, không Sheet, không đọc env. Toàn bộ logic quan
@@ -38,7 +47,7 @@ config/search_queries.txt
 ## Mở rộng sau này
 | Muốn | Làm |
 |---|---|
-| Thêm nguồn tìm kiếm (Searlo, SerpAPI…) | 1 file trong `sources/` có `name` + `search(query)`, đăng ký trong `run.build()` |
+| Thêm search engine (Serper, SerpAPI…) | 1 file trong `sources/` kế thừa `MeteredSource` (xem `searlo.py`, khoảng 50 dòng), đăng ký trong `run.build()`, thêm biến `*_API_KEY` / `*_MONTHLY_CAP` |
 | Đổi actor Apify | Sửa biến `APIFY_*_ACTOR / _INPUT / _PRICE_PER_1000`, không cần sửa code |
 | Thêm keyword lọc | Biến `MATCH_KEYWORDS=UGC,content creator` |
 | Nhiều user, đăng nhập, dashboard, lịch sử | Bọc `core/` + `sources/` bằng FastAPI, thêm `store/postgres.py` cùng interface với `MemoryStore`. Lúc đó project theo đúng stack neonatal-care (FastAPI + PostgreSQL + Next.js) |

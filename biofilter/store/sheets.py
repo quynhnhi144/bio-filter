@@ -19,6 +19,7 @@ SEEN_HEADER = ["Link Account", "Nền tảng", "Username", "Khớp keyword", "Ng
 KEYWORDS_HEADER = ["Từ khoá", "Số lần chạy", "Tổng UGC mới", "Lần chạy gần nhất", "Số lần liên tiếp không có mới"]
 USAGE_HEADER = ["Thời gian", "Ngày", "Nguồn", "Số từ khoá", "Kết quả thô", "Mới (chưa có trong _seen)",
                 "UGC mới", "Chi phí Apify (USD)"]
+QUOTA_HEADER = ["Tháng", "Nguồn", "Lượt đã dùng"]
 
 FIELD_LABELS = {"name": "Tên", "username": "Username", "bio": "Bio", "bio_link": "Link Bio"}
 PLATFORM_LABELS = {INSTAGRAM: "Instagram", "tiktok": "TikTok"}
@@ -92,6 +93,23 @@ class SheetStore:
              round(apify_usd, 4)],
             value_input_option="RAW",
         )
+
+    def _quota_row(self, source: str, month: str):
+        ws = self._tab("_quota", QUOTA_HEADER, hidden=True)
+        for i, r in enumerate(ws.get_all_values()[1:], start=2):
+            if len(r) >= 3 and r[0] == month and r[1] == source:
+                return ws, i, int(r[2] or 0)
+        return ws, None, 0
+
+    def requests_used(self, source: str, month: str) -> int:
+        return self._quota_row(source, month)[2]
+
+    def add_requests(self, source: str, month: str, n: int) -> None:
+        ws, row, used = self._quota_row(source, month)
+        if row:
+            ws.update_cell(row, 3, used + n)
+        else:
+            ws.append_row([month, source, n], value_input_option="RAW")
 
     def url(self) -> str:
         return self.book.url

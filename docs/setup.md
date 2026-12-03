@@ -1,7 +1,7 @@
 # Hướng dẫn setup
 
 Làm theo thứ tự. Bước 1–2 là bắt buộc. Bước 3–5 là các nguồn dữ liệu: cần **ít nhất một trong
-Brave (3) hoặc Apify (4)**. Bước 5 (Graph API) làm sau cũng được.
+Searlo (3a), Brave (3b) hoặc Apify (4)**. Bước 5 (Graph API) làm sau cũng được.
 
 > ⚠️ **Không bao giờ** dán API key, token hay file JSON vào chat, issue hay commit. Chỉ đặt
 > chúng ở **GitHub Secrets** (bước 6) và file `.env` trên máy (đã nằm trong `.gitignore`).
@@ -59,15 +59,34 @@ Tool tự tạo các tab cần thiết ở lần chạy đầu. Các tab bắt �
 
 ---
 
-## Bước 3: Brave Search API (nguồn chính)
+## Bước 3: Search engine (nguồn chính)
+
+Mỗi lần chạy, mỗi search engine dùng `QUERIES_PER_RUN × số nền tảng × số trang` lượt
+(mặc định 6 × 2 × 1 = **12 lượt**). Tool tự đếm số lượt theo tháng trong tab ẩn `_quota` và
+**ngừng gọi khi chạm trần** (`SEARLO_MONTHLY_CAP`, `BRAVE_MONTHLY_CAP`). Bật cả hai thì mỗi lần
+chạy dùng cả hai, mỗi bên 12 lượt.
+
+### 3a. Searlo (không cần thẻ, khuyên làm trước)
+- **3.000 credit miễn phí, cấp MỘT LẦN** (không phải hằng tháng), hạn dùng 1 năm. 1 lượt tìm =
+  1 credit. Lượt lỗi hoặc không có kết quả thì không bị trừ.
+- Trần mặc định **500 lượt/tháng** (khoảng 40 lần chạy), nên 3.000 credit dùng được khoảng 6 tháng.
+  Hết credit thì có thể mua thêm gói một lần (từ $3,99 cho 5.000 lượt).
+
+1. Đăng ký ở <https://searlo.tech>.
+2. Trong dashboard, tạo **API key** (dạng `sk_...`) → copy.
+3. Điền vào `.env` dòng `SEARLO_API_KEY=` (hoặc secret `SEARLO_API_KEY` trên GitHub).
+
+### 3b. Brave Search API (cần thẻ)
+- Mỗi tháng có **$5 credit** (khoảng 1.000 lượt), quá thì tính **$5 / 1.000 lượt**. Phải **nhập thẻ**
+  mới kích hoạt được, kể cả khi chỉ dùng phần credit miễn phí.
+- Trần mặc định **900 lượt/tháng** (tính theo tháng dương lịch), thấp hơn 1.000 để chừa khoảng
+  đệm. Nếu chu kỳ thanh toán của Brave không bắt đầu từ ngày 1, khoảng đệm này vẫn giữ an toàn
+  trong đa số trường hợp, nhưng bạn nên **đặt thêm giới hạn chi tiêu trong dashboard Brave** nếu có.
 
 1. Đăng ký ở <https://api-dashboard.search.brave.com>.
-2. Chọn gói. Brave có gói free/credit hằng tháng, nhưng điều khoản thay đổi theo thời gian (có thể
-   yêu cầu thẻ để xác minh). Đọc kỹ giới hạn của gói và đặt cảnh báo chi tiêu nếu có.
-3. **API Keys → Add** → copy key, dùng cho `BRAVE_API_KEY`.
-
-Mỗi lần chạy dùng khoảng `QUERIES_PER_RUN × số nền tảng × BRAVE_PAGES` request (mặc định
-6 × 2 × 1 = 12 request).
+2. **Plans** → chọn gói **Search** → **Subscribe** → nhập thẻ. Đọc điều kiện nhận credit miễn phí
+   (có nguồn nói Brave yêu cầu ghi công "Powered by Brave Search").
+3. **API Keys → Add API key** → copy, điền vào `BRAVE_API_KEY`.
 
 ---
 
@@ -133,7 +152,8 @@ Repo → **Settings → Secrets and variables → Actions**.
 |---|---|
 | `GOOGLE_SERVICE_ACCOUNT_JSON` | **Toàn bộ nội dung** file `service-account.json` (mở file, copy hết, dán vào) |
 | `SHEET_ID` | ID Sheet (bước 2.6) |
-| `BRAVE_API_KEY` | (bước 3), bỏ trống nếu không dùng |
+| `SEARLO_API_KEY` | (bước 3a), bỏ trống nếu không dùng |
+| `BRAVE_API_KEY` | (bước 3b), bỏ trống nếu không dùng |
 | `APIFY_TOKEN` | (bước 4), bỏ trống nếu không dùng |
 | `IG_GRAPH_TOKEN` | (bước 5), tuỳ chọn |
 | `IG_USER_ID` | (bước 5), tuỳ chọn |
@@ -145,6 +165,9 @@ Repo → **Settings → Secrets and variables → Actions**.
 | `MATCH_KEYWORDS` | `UGC` | Keyword để lọc, nhiều keyword cách nhau bằng dấu phẩy |
 | `QUERIES_PER_RUN` | `6` | Số từ khoá tìm kiếm mỗi lần chạy |
 | `PLATFORMS` | `instagram,tiktok` | Nền tảng |
+| `SEARLO_MONTHLY_CAP` | `500` | Trần lượt Searlo mỗi tháng |
+| `BRAVE_MONTHLY_CAP` | `900` | Trần lượt Brave mỗi tháng |
+| `SEARLO_PAGES` / `BRAVE_PAGES` | `1` | Số trang kết quả mỗi từ khoá (Searlo 10 kết quả/trang, Brave 20). Tăng thì tốn lượt gấp bội |
 | `APIFY_CYCLE_CAP_USD` | `4.5` | Trần chi Apify cho cả chu kỳ |
 | `APIFY_QUERIES_PER_RUN` | `2` | Số từ khoá chạy qua Apify mỗi lần |
 | `APIFY_IG_ACTOR` / `APIFY_IG_INPUT` / `APIFY_IG_PRICE_PER_1000` | xem `.env.example` | Cấu hình actor IG (bước 4) |
@@ -201,6 +224,9 @@ python -m biofilter.run             # chạy thật, ghi vào Sheet
 | `Thiếu SHEET_ID hoặc service account` | Chưa đặt secret, hoặc dán thiếu nội dung JSON |
 | `PERMISSION_DENIED` / `403` từ Google | Chưa share Sheet cho email service account với quyền Editor |
 | `brave lỗi ... 401/422` | Sai key, hoặc gói Brave hết lượt |
+| `searlo lỗi ... 401` | Sai `SEARLO_API_KEY` |
+| `searlo: dừng sớm, hết credit Searlo` | Đã dùng hết 3.000 credit, mua thêm gói hoặc chỉ dùng Brave/Apify |
+| `brave: đã dùng hết 900 lượt của tháng …` | Chạm trần tháng, đây là hành vi đúng. Tháng sau tự chạy lại |
 | `Apify bỏ qua: đã dùng $4.50/$4.50` | Hết ngân sách chu kỳ, đây là hành vi đúng |
 | Apify có kết quả = 0 | Tên trường input của actor không khớp, xem lại bước 4.4 |
 | `IG Graph API lỗi: 190` | Token hết hạn, làm lại bước 5.5 |

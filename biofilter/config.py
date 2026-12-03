@@ -29,6 +29,10 @@ class Config:
     timezone: str
     brave_api_key: str
     brave_pages: int
+    brave_monthly_cap: int
+    searlo_api_key: str
+    searlo_pages: int
+    searlo_monthly_cap: int
     apify_token: str
     apify_cycle_cap_usd: float
     apify_queries_per_run: int
@@ -61,6 +65,12 @@ def load_config() -> Config:
         timezone=_env("TIMEZONE", "Asia/Ho_Chi_Minh"),
         brave_api_key=_env("BRAVE_API_KEY"),
         brave_pages=int(_env("BRAVE_PAGES", "1")),
+        # Brave: $5 credit ≈ 1,000 requests/month → stay under it.
+        brave_monthly_cap=int(_env("BRAVE_MONTHLY_CAP", "900")),
+        searlo_api_key=_env("SEARLO_API_KEY"),
+        searlo_pages=int(_env("SEARLO_PAGES", "1")),
+        # Searlo: 3,000 free credits are one-time → 500/month lasts ~6 months.
+        searlo_monthly_cap=int(_env("SEARLO_MONTHLY_CAP", "500")),
         apify_token=_env("APIFY_TOKEN"),
         apify_cycle_cap_usd=float(_env("APIFY_CYCLE_CAP_USD", "4.5")),
         apify_queries_per_run=int(_env("APIFY_QUERIES_PER_RUN", "2")),

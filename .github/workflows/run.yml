@@ -33,6 +33,7 @@ jobs:
           GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
           SHEET_ID: ${{ secrets.SHEET_ID }}
           BRAVE_API_KEY: ${{ secrets.BRAVE_API_KEY }}
+          SEARLO_API_KEY: ${{ secrets.SEARLO_API_KEY }}
           APIFY_TOKEN: ${{ secrets.APIFY_TOKEN }}
           IG_GRAPH_TOKEN: ${{ secrets.IG_GRAPH_TOKEN }}
           IG_USER_ID: ${{ secrets.IG_USER_ID }}
@@ -42,6 +43,9 @@ jobs:
           PLATFORMS: ${{ vars.PLATFORMS }}
           TIMEZONE: ${{ vars.TIMEZONE }}
           BRAVE_PAGES: ${{ vars.BRAVE_PAGES }}
+          BRAVE_MONTHLY_CAP: ${{ vars.BRAVE_MONTHLY_CAP }}
+          SEARLO_PAGES: ${{ vars.SEARLO_PAGES }}
+          SEARLO_MONTHLY_CAP: ${{ vars.SEARLO_MONTHLY_CAP }}
           APIFY_CYCLE_CAP_USD: ${{ vars.APIFY_CYCLE_CAP_USD }}
           APIFY_QUERIES_PER_RUN: ${{ vars.APIFY_QUERIES_PER_RUN }}
           APIFY_IG_ACTOR: ${{ vars.APIFY_IG_ACTOR || 'maximedupre~instagram-user-search-scraper' }}

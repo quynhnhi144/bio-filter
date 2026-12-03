@@ -11,8 +11,8 @@ Người dùng mở trang web → bấm **▶ Chạy hôm nay** → vài phút s
 |---|---|
 | Trang web có nút bấm | GitHub Pages (`web/index.html`) |
 | Chạy tool | GitHub Actions (`.github/workflows/run.yml`) |
-| Lưu kết quả + chống trùng | Google Sheet (tab ẩn `_seen`, `_keywords`, `_usage`) |
-| Tìm account | Brave Search API (nguồn chính) + Apify (nguồn phụ, có giới hạn ngân sách $4.50/chu kỳ) |
+| Lưu kết quả + chống trùng | Google Sheet (tab ẩn `_seen`, `_keywords`, `_usage`, `_quota`) |
+| Tìm account | Search engine: Searlo (trần 500 lượt/tháng) và/hoặc Brave (trần 900 lượt/tháng) là nguồn chính; Apify là nguồn phụ (trần $4.50/chu kỳ) |
 | Tra bio/link IG mới nhất | Instagram Graph API qua account Creator của bạn (tuỳ chọn) |
 
 ## Bắt đầu
@@ -30,7 +30,8 @@ python -m biofilter.run --dry-run
 ```
 biofilter/
 ├── core/        # PURE, không I/O: chuẩn hoá link, khớp keyword, xoay vòng từ khoá, tính ngân sách
-├── sources/     # tìm account: brave.py, apify.py (budget guard), fake.py (dry-run)
+├── sources/     # tìm account: searlo.py, brave.py (serp.py: phần dùng chung + trần lượt/tháng),
+│                #   apify.py (budget guard), fake.py (dry-run)
 ├── enrich/      # ig_graph.py: tra bio + link bio qua Graph API
 ├── store/       # Google Sheet là database (sheets.py) + MemoryStore cho test
 ├── config.py    # đọc .env / GitHub Secrets

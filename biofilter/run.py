@@ -30,6 +30,7 @@ class RunSummary:
     apify_usd: float
     enriched: int
     notes: list[str] = field(default_factory=list)
+    quota: dict[str, tuple[int, int]] = field(default_factory=dict)  # source → (used this month, cap)
 
 
 def execute(*, store, match_keywords, all_queries, queries_per_run, search_sources,
@@ -51,12 +52,29 @@ def execute(*, store, match_keywords, all_queries, queries_per_run, search_sourc
             else:
                 candidates[p.url] = p
 
+    month = today.strftime("%Y-%m")
+    quota: dict[str, tuple[int, int]] = {}
     for src in search_sources:
+        cap = getattr(src, "monthly_cap", None)
+        if cap is not None:
+            used = store.requests_used(src.name, month)
+            src.allowance = max(0, cap - used)
+            if not src.allowance:
+                quota[src.name] = (used, cap)
+                notes.append(f"{src.name}: đã dùng hết {cap} lượt của tháng {month}, bỏ qua")
+                continue
         for q in queries:
             try:
                 merge(src.search(q), src.name)
             except Exception as e:  # one broken source/query must not sink the run
                 notes.append(f"{src.name} lỗi với '{q}': {e}")
+            if getattr(src, "exhausted", False):
+                notes.append(f"{src.name}: dừng sớm, {src.stop_reason}")
+                break
+        if spent := getattr(src, "requests", 0):
+            store.add_requests(src.name, month, spent)
+        if cap is not None:
+            quota[src.name] = (store.requests_used(src.name, month), cap)
 
     apify_usd = 0.0
     if apify:
@@ -85,8 +103,11 @@ def execute(*, store, match_keywords, all_queries, queries_per_run, search_sourc
                 break
 
     matched = [(p, f) for p in fresh if (f := matched_fields(p, match_keywords))]
+    matched_urls = {p.url for p, _ in matched}
     tab = store.write_day(today, matched)
-    store.add_seen(fresh, {p.url for p, _ in matched}, today)
+    # Only remember accounts we actually judged. One known just by username (a post's
+    # author, no bio yet) stays unseen so a later run — e.g. once Graph API is on — can.
+    store.add_seen([p for p in fresh if p.url in matched_urls or p.bio or p.enriched], matched_urls, today)
 
     for q in queries:
         stats[q] = record_run(stats.get(q), sum(1 for p, _ in matched if p.query == q), today)
@@ -94,7 +115,7 @@ def execute(*, store, match_keywords, all_queries, queries_per_run, search_sourc
     store.log_usage(now, today, ", ".join(f"{k}:{v}" for k, v in raw.items()) or "-", len(queries),
                     sum(raw.values()), len(fresh), len(matched), apify_usd)
 
-    return RunSummary(today, tab, queries, raw, len(fresh), matched, apify_usd, enriched, notes)
+    return RunSummary(today, tab, queries, raw, len(fresh), matched, apify_usd, enriched, notes, quota)
 
 
 def report(summary: RunSummary, sheet_url: str) -> str:
@@ -107,6 +128,8 @@ def report(summary: RunSummary, sheet_url: str) -> str:
         f"- Tra bio qua IG Graph API: {summary.enriched}",
         f"- **Account khớp keyword ghi vào tab `{summary.tab}`: {len(summary.matched)}**",
         f"- Chi phí Apify lần này: ${summary.apify_usd:.3f}",
+        f"- Lượt search engine tháng này: "
+        f"{', '.join(f'{k} {u}/{c}' for k, (u, c) in summary.quota.items()) or '-'}",
         f"- Google Sheet: {sheet_url}",
     ]
     if summary.notes:
@@ -123,13 +146,18 @@ def build(cfg):
     """Wire real adapters from config. Imported lazily so --dry-run needs none of them."""
     from biofilter.sources.apify import ApifyClient, actor_from_env
     from biofilter.sources.brave import BraveSearch
+    from biofilter.sources.searlo import SearloSearch
     from biofilter.store.sheets import SheetStore
 
     if not cfg.sheet_id or not cfg.service_account_info:
         sys.exit("Thiếu SHEET_ID hoặc service account Google — xem docs/setup.md, bước 2.")
     store = SheetStore(cfg.service_account_info, cfg.sheet_id)
 
-    sources = [BraveSearch(cfg.brave_api_key, cfg.platforms, cfg.brave_pages)] if cfg.brave_api_key else []
+    sources = []
+    if cfg.searlo_api_key:
+        sources.append(SearloSearch(cfg.searlo_api_key, cfg.platforms, cfg.searlo_pages, cfg.searlo_monthly_cap))
+    if cfg.brave_api_key:
+        sources.append(BraveSearch(cfg.brave_api_key, cfg.platforms, cfg.brave_pages, cfg.brave_monthly_cap))
 
     apify = None
     if cfg.apify_token:
@@ -141,7 +169,7 @@ def build(cfg):
         if cfg.ig_graph_token and cfg.ig_user_id else None
 
     if not sources and not apify:
-        sys.exit("Chưa cấu hình nguồn tìm kiếm nào (BRAVE_API_KEY hoặc APIFY_TOKEN).")
+        sys.exit("Chưa cấu hình nguồn tìm kiếm nào (SEARLO_API_KEY, BRAVE_API_KEY hoặc APIFY_TOKEN).")
     return store, sources, apify, graph
 
 
