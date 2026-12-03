@@ -14,10 +14,12 @@ PAGE_SIZE = 10  # Searlo's max `limit`
 
 
 def profile_from_result(result: dict, query: str) -> Profile | None:
-    # `description` is the fuller text (whole bio / caption, incl. the "- @user on <date>"
-    # author tail of posts); `snippet` is Google's trimmed excerpt.
+    # `description`: full TikTok bio / full post caption (with the "- @user on <date>"
+    # author tail), but only boilerplate for IG profiles. `snippet`: Google's excerpt,
+    # which is where an IG profile's bio shows up ("… posts · @user: “bio”").
     return profile_from_serp(result.get("link", ""), result.get("title", ""),
-                             result.get("description") or result.get("snippet", ""), query, "searlo")
+                             result.get("description", ""), query, "searlo",
+                             alt_snippet=result.get("snippet", ""))
 
 
 class SearloSearch(MeteredSource):

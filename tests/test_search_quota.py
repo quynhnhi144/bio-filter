@@ -166,6 +166,18 @@ def test_tiktok_video_result_gives_username_only():
     assert (p.platform, p.username, p.name, p.bio) == (TIKTOK, "niki.ugc", "", "")
 
 
+def test_instagram_bio_taken_from_snippet_when_description_is_boilerplate():
+    # Shape of a real Searlo IG profile result (2026-12-03)
+    p = profile_from_result({
+        "link": "https://www.instagram.com/juliaphillipscreative/",
+        "title": "Julia Phillips | UGC Creator (@juliaphillipscreative) - Instagram",
+        "snippet": "13929 followers · 511 following · 285 posts · @juliaphillipscreative: “Rebuilding my life”",
+        "description": "13K Followers, 511 Following, 285 Posts - See Instagram photos and videos from "
+                       "Julia Phillips | UGC Creator (@juliaphillipscreative)",
+    }, "q")
+    assert (p.name, p.bio) == ("Julia Phillips | UGC Creator", "Rebuilding my life")
+
+
 @pytest.mark.parametrize("text, bio", [
     ("3,094 Followers, 3 Following, 101 Posts - See Instagram photos and videos from Pressbook (@joinpressbook)", ""),
     ("13929 followers · 511 following · 285 posts · @juliaphillipscreative: “Rebuilding my life | UGC creator”",

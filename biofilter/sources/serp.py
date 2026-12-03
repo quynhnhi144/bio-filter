@@ -84,13 +84,16 @@ def _ig_post_author(url: str, text: str) -> str | None:
     return authors[-1].lower() if authors else None
 
 
-def profile_from_serp(url: str, title: str, snippet: str, query: str, source: str) -> Profile | None:
+def profile_from_serp(url: str, title: str, snippet: str, query: str, source: str,
+                      alt_snippet: str = "") -> Profile | None:
+    """`alt_snippet`: a second text field some engines return; whichever yields the
+    longer real bio wins (Searlo puts IG bios in `snippet` but TikTok's in `description`)."""
     url = unwrap_redirect(url)
     parsed = parse_profile_url(url)
     if not parsed:
         # A post: we learn who posted it, but its caption is not their bio — leave bio
         # empty so enrichment (or a later run) decides whether the account matches.
-        author = _ig_post_author(url, snippet)
+        author = _ig_post_author(url, snippet) or _ig_post_author(url, alt_snippet)
         return Profile(INSTAGRAM, author, source=source, query=query) if author else None
     platform, username = parsed
     if is_post_url(url):  # a TikTok video: we know the account, not its bio
@@ -100,7 +103,7 @@ def profile_from_serp(url: str, title: str, snippet: str, query: str, source: st
         platform=platform,
         username=username,
         name=m.group("name").strip() if m else "",
-        bio=profile_bio(snippet),
+        bio=max(profile_bio(snippet), profile_bio(alt_snippet), key=len),
         source=source,
         query=query,
     )
