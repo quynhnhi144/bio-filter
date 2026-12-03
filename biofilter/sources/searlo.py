@@ -22,6 +22,10 @@ def profile_from_result(result: dict, query: str) -> Profile | None:
 
 class SearloSearch(MeteredSource):
     name = "searlo"
+    # Free accounts share a pool of 8 in-flight searches across ALL free users; when it's
+    # full Searlo answers 429 FREE_POOL_BUSY "retry in 2s" (not charged). Be patient.
+    min_interval = 1.0
+    max_retries = 6
 
     def __init__(self, api_key: str, platforms: list[str], pages: int = 1,
                  monthly_cap: int | None = None, session: requests.Session | None = None):
@@ -48,7 +52,10 @@ class SearloSearch(MeteredSource):
                 if resp.status_code == 400 and page > 1:  # PAGE_OUT_OF_RANGE — not charged
                     self.requests -= 1
                     break
-                resp.raise_for_status()
+                if not self._ok(resp, f"{platform} '{query}'"):
+                    if self.exhausted:
+                        return out
+                    break
                 results = resp.json().get("organic") or []
                 for r in results:
                     p = profile_from_result(r, query)

@@ -40,7 +40,10 @@ class BraveSearch(MeteredSource):
                 )
                 if resp is None:
                     return out
-                resp.raise_for_status()
+                if not self._ok(resp, f"{platform} '{query}'"):
+                    if self.exhausted:
+                        return out
+                    break
                 results = resp.json().get("web", {}).get("results", [])
                 for r in results:
                     p = profile_from_result(r, query)

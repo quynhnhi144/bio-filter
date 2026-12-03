@@ -17,9 +17,26 @@ from biofilter.models import Profile
 
 SITES = {INSTAGRAM: "instagram.com", TIKTOK: "tiktok.com"}
 
-# IG post/reel links carry no username, and without these exclusions most IG hits are
-# posts. Google honours them only partly, hence also `_POST_AUTHOR` below.
-_SITE_FILTERS = {INSTAGRAM: "-inurl:p -inurl:reel -inurl:reels -inurl:explore"}
+# Without these most hits are posts/videos, whose text is a caption, not a bio. Google
+# honours them only partly, so post results are still handled (username only) below.
+_SITE_FILTERS = {
+    INSTAGRAM: "-inurl:p -inurl:reel -inurl:reels -inurl:explore",
+    TIKTOK: "-inurl:video -inurl:photo",
+}
+_POST_PATH = re.compile(r"^/(p|reel|reels|tv)/|^/@[^/]+/(video|photo)/")
+
+# Boilerplate around the real bio in profile-page descriptions.
+_N = r"[\d.,]+\s*[KkMm]?"
+_BIO_NOISE = [
+    # IG: "3,094 Followers, 3 Following, 101 Posts - See Instagram photos and videos from X (@x)"
+    re.compile(rf"^{_N}\s+Followers?,\s*{_N}\s+Following,\s*{_N}\s+Posts?\s*-\s*", re.I),
+    re.compile(r"See Instagram photos and videos from .*$", re.I),
+    # IG: "13929 followers · 511 following · 285 posts · @user: “bio”"
+    re.compile(rf"^{_N}\s+followers?\s*·\s*{_N}\s+following\s*·\s*{_N}\s+posts?\s*·\s*@[\w.]+:\s*", re.I),
+    # TikTok: "Name (@user) on TikTok | 825 Likes. 104 Followers. bio.Watch the latest video from …"
+    re.compile(rf"^.*?\(@[\w.]+\)\s+on TikTok\s*\|\s*{_N}\s+Likes\.\s*{_N}\s+Followers\.\s*", re.I),
+    re.compile(r"\.?\s*Watch the latest video from .*$", re.I),
+]
 
 # "Jenni | UGC | Digital Marketing (@ugcbyjennikonen) • Instagram photos and videos"
 _TITLE_NAME = re.compile(r"^(?P<name>.*?)\s*\(@[^)]+\)")
@@ -48,6 +65,17 @@ def unwrap_redirect(url: str) -> str:
     return url or ""
 
 
+def is_post_url(url: str) -> bool:
+    return bool(_POST_PATH.match(urlparse(url).path))
+
+
+def profile_bio(text: str) -> str:
+    bio = clean(text)
+    for pattern in _BIO_NOISE:
+        bio = pattern.sub("", bio).strip()
+    return bio.strip("“”\"' ")
+
+
 def _ig_post_author(url: str, text: str) -> str | None:
     parsed = urlparse(url)
     if (parsed.hostname or "").removeprefix("www.") != "instagram.com" or not parsed.path.startswith(_IG_POST_PATHS):
@@ -65,12 +93,14 @@ def profile_from_serp(url: str, title: str, snippet: str, query: str, source: st
         author = _ig_post_author(url, snippet)
         return Profile(INSTAGRAM, author, source=source, query=query) if author else None
     platform, username = parsed
+    if is_post_url(url):  # a TikTok video: we know the account, not its bio
+        return Profile(platform, username, source=source, query=query)
     m = _TITLE_NAME.match(clean(title))
     return Profile(
         platform=platform,
         username=username,
         name=m.group("name").strip() if m else "",
-        bio=clean(snippet),
+        bio=profile_bio(snippet),
         source=source,
         query=query,
     )
@@ -79,10 +109,14 @@ def profile_from_serp(url: str, title: str, snippet: str, query: str, source: st
 class MeteredSource:
     """Counts outbound requests and refuses to pass `allowance` for this run.
 
-    Subclasses call `self._get(...)`, which returns None once the quota is spent.
+    Subclasses call `self._get(...)` (None once the quota is spent) and `self._ok(...)`,
+    which files non-fatal HTTP errors in `errors` so one failed request doesn't throw
+    away what the others already found.
     """
 
     name = ""
+    min_interval = 0.0   # seconds between requests
+    max_retries = 3      # on 429
 
     def __init__(self, monthly_cap: int | None, session: requests.Session | None):
         self.monthly_cap = monthly_cap
@@ -90,11 +124,35 @@ class MeteredSource:
         self.requests = 0
         self.exhausted = False
         self.stop_reason = ""
+        self.errors: list[str] = []
         self.session = session or requests.Session()
+        self._last = 0.0
 
     def _stop(self, reason: str) -> None:
         self.exhausted = True
         self.stop_reason = reason
+
+    def _send(self, url: str, **kwargs) -> requests.Response:
+        wait = self.min_interval - (time.monotonic() - self._last)
+        if wait > 0:
+            time.sleep(wait)
+        try:
+            return self.session.get(url, timeout=30, **kwargs)
+        finally:
+            self._last = time.monotonic()
+
+    @staticmethod
+    def _retry_after(resp: requests.Response, attempt: int) -> float:
+        hint = resp.headers.get("Retry-After")
+        if not hint:
+            try:
+                hint = resp.json().get("retryAfterSec")
+            except ValueError:
+                pass
+        try:
+            return min(float(hint), 30.0)
+        except (TypeError, ValueError):
+            return float(2 ** (attempt + 1))  # 2, 4, 8 s
 
     def _get(self, url: str, **kwargs) -> requests.Response | None:
         if self.exhausted:
@@ -103,8 +161,21 @@ class MeteredSource:
             self._stop(f"đạt giới hạn {self.monthly_cap} lượt/tháng")
             return None
         self.requests += 1  # counted before sending: errs on the side of under-spending
-        resp = self.session.get(url, timeout=30, **kwargs)
-        if resp.status_code == 429:  # rate limited: wait once, retry once
-            time.sleep(min(float(resp.headers.get("Retry-After") or 2), 10))
-            resp = self.session.get(url, timeout=30, **kwargs)
+        resp = self._send(url, **kwargs)
+        for attempt in range(self.max_retries):
+            if resp.status_code != 429:
+                return resp
+            time.sleep(self._retry_after(resp, attempt))
+            resp = self._send(url, **kwargs)
+        if resp.status_code == 429:
+            self.requests -= 1  # rate-limited requests aren't billed
         return resp
+
+    def _ok(self, resp: requests.Response, label: str) -> bool:
+        if resp.status_code in (401, 403):
+            self._stop(f"API key bị từ chối (HTTP {resp.status_code})")
+            return False
+        if resp.status_code >= 400:
+            self.errors.append(f"{label}: HTTP {resp.status_code}")
+            return False
+        return True

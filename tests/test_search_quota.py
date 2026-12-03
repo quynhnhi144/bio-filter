@@ -1,11 +1,18 @@
 from datetime import datetime
 
+import pytest
+
 from biofilter.core.links import INSTAGRAM, TIKTOK
 from biofilter.run import execute
 from biofilter.sources.brave import BraveSearch
 from biofilter.sources.searlo import SearloSearch, profile_from_result
-from biofilter.sources.serp import unwrap_redirect
+from biofilter.sources.serp import profile_bio, unwrap_redirect
 from biofilter.store import MemoryStore
+
+
+@pytest.fixture(autouse=True)
+def no_sleep(monkeypatch):
+    monkeypatch.setattr("biofilter.sources.serp.time.sleep", lambda s: None)
 
 
 class Resp:
@@ -124,14 +131,51 @@ def test_searlo_out_of_credits_is_not_counted():
 def test_searlo_sends_site_query_and_limit():
     session = Session(Resp(body=searlo_body()))
     SearloSearch("k", [TIKTOK], session=session).search("UGC food")
-    assert session.calls == [{"q": "site:tiktok.com UGC food", "limit": 10, "page": 1}]
+    assert session.calls == [{"q": "site:tiktok.com -inurl:video -inurl:photo UGC food", "limit": 10, "page": 1}]
 
 
-def test_rate_limit_retried_once(monkeypatch):
-    monkeypatch.setattr("biofilter.sources.serp.time.sleep", lambda s: None)
+def test_rate_limit_retried():
     session = Session(Resp(status=429, headers={"Retry-After": "1"}), Resp(body=brave_body("https://www.instagram.com/b/")))
     found = BraveSearch("k", [INSTAGRAM], session=session).search("q")
     assert [p.username for p in found] == ["b"] and len(session.calls) == 2
+
+
+def test_persistent_429_keeps_other_results_and_is_not_counted():
+    session = Session(Resp(body=searlo_body("https://www.instagram.com/a/")), Resp(status=429))
+    src = SearloSearch("k", [INSTAGRAM, TIKTOK], session=session)
+    found = src.search("q")
+    assert [p.username for p in found] == ["a"]          # IG half survives
+    assert len(session.calls) == 1 + 1 + src.max_retries  # IG, TikTok + retries
+    assert src.requests == 1 and src.errors == ["tiktok 'q': HTTP 429"] and not src.exhausted
+
+
+def test_bad_key_stops_the_source():
+    src = SearloSearch("k", [INSTAGRAM, TIKTOK], session=Session(Resp(status=401)))
+    assert src.search("q") == [] and src.exhausted and "401" in src.stop_reason
+
+
+# --- bio = the account's bio, never a post caption or page boilerplate ----
+
+def test_tiktok_video_result_gives_username_only():
+    # Shape of a real Searlo result (2026-12-03)
+    p = profile_from_result({
+        "link": "https://www.tiktok.com/@niki.ugc/video/7412345678901234567",
+        "title": "100K UGC PORTFOLIO | TikTok",
+        "description": "30K likes, 371 comments. “100K UGC PORTFOLIO |”",
+    }, "UGC portfolio")
+    assert (p.platform, p.username, p.name, p.bio) == (TIKTOK, "niki.ugc", "", "")
+
+
+@pytest.mark.parametrize("text, bio", [
+    ("3,094 Followers, 3 Following, 101 Posts - See Instagram photos and videos from Pressbook (@joinpressbook)", ""),
+    ("13929 followers · 511 following · 285 posts · @juliaphillipscreative: “Rebuilding my life | UGC creator”",
+     "Rebuilding my life | UGC creator"),
+    ("Silje (@silje.h.olesen_ugc) on TikTok | 825 Likes. 104 Followers. velkommen til mit UGC portfølge."
+     "Watch the latest video from Silje (@silje.h.olesen_ugc).", "velkommen til mit UGC portfølge"),
+    ("UGC creator based in Oslo 🇳🇴", "UGC creator based in Oslo 🇳🇴"),
+])
+def test_profile_bio_strips_boilerplate(text, bio):
+    assert profile_bio(text) == bio
 
 
 # --- pipeline keeps the monthly count across runs -------------------------

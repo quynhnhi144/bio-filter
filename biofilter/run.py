@@ -71,6 +71,7 @@ def execute(*, store, match_keywords, all_queries, queries_per_run, search_sourc
             if getattr(src, "exhausted", False):
                 notes.append(f"{src.name}: dừng sớm, {src.stop_reason}")
                 break
+        notes += [f"{src.name} lỗi {e}" for e in getattr(src, "errors", [])]
         if spent := getattr(src, "requests", 0):
             store.add_requests(src.name, month, spent)
         if cap is not None:
