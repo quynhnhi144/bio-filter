@@ -19,6 +19,7 @@ dependencies = [
     "google-auth>=2.20",
     "python-dotenv>=1.0",
     "tzdata>=2024.1",
+    "gender-guesser>=0.4",
 ]
 
 [project.optional-dependencies]

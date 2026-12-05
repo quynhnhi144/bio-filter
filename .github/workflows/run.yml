@@ -39,6 +39,7 @@ jobs:
           IG_USER_ID: ${{ secrets.IG_USER_ID }}
           # Variables (same page → Variables tab); empty = default from biofilter/config.py
           MATCH_KEYWORDS: ${{ vars.MATCH_KEYWORDS }}
+          GENDER_FILTER: ${{ vars.GENDER_FILTER }}
           QUERIES_PER_RUN: ${{ vars.QUERIES_PER_RUN }}
           PLATFORMS: ${{ vars.PLATFORMS }}
           TIMEZONE: ${{ vars.TIMEZONE }}

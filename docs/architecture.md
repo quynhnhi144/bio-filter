@@ -15,12 +15,27 @@ config/search_queries.txt
               TikTok: dùng bio từ nguồn tìm kiếm
         ▼
 ④ LỌC         "UGC" ở tên / username / bio / link bio (không phân biệt hoa thường)
+              rồi ước đoán giới tính (core/gender.py), bỏ account đoán chắc là nam
         ▼
 ⑤ GHI         tab <dd-mm-yyyy>: chỉ account khớp
               _seen: MỌI account đã kiểm tra (khớp hay không)
               _keywords: thống kê từ khoá · _usage: 1 dòng/lần chạy (kèm chi phí Apify)
               _quota: số lượt đã dùng theo (tháng, search engine)
 ```
+
+## Ước đoán giới tính (`core/gender.py`)
+Profile không có trường giới tính, nên tool **đoán** từ tên, bio và username rồi ghi lý do vào cột
+"Căn cứ". Mỗi dấu hiệu được cộng điểm:
+
+| Dấu hiệu | Điểm |
+|---|---|
+| Đại từ: she/her (+3), he/him (−3) | ±3 |
+| Từ khoá: mom, girl, wife, woman, äiti, kvinde… (+2) · dad, husband, guy, man… (−2) · emoji 👩 / 👨 | ±2 |
+| Username chứa girl, lady, queen, mama… (+1) · guy, dude… (−1) | ±1 |
+| Tên trong từ điển `gender-guesser` (~40.000 tên), lấy từ tên hiển thị hoặc username (bỏ "ugc/with/by") | ±1 |
+
+**Nữ** khi tổng điểm ≥ 1, **Nam** khi ≤ −2, còn lại **Chưa rõ**. Vì vậy **chỉ dựa vào tên thì không bao giờ
+bị loại** (Alex, Sam, Lars → Chưa rõ). Account bị loại vì là nam vẫn được ghi vào `_seen` để không kiểm tra lại.
 
 ## Trần lượt search engine (`sources/serp.py`)
 - Trước khi gọi một engine, pipeline đọc `_quota` để biết tháng này đã dùng bao nhiêu, rồi đặt

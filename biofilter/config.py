@@ -23,6 +23,7 @@ class Config:
     sheet_id: str
     service_account_info: dict | None
     match_keywords: list[str]
+    gender_filter: str
     queries_file: Path
     queries_per_run: int
     platforms: list[str]
@@ -59,6 +60,8 @@ def load_config() -> Config:
         sheet_id=_env("SHEET_ID"),
         service_account_info=_service_account(),
         match_keywords=_csv("MATCH_KEYWORDS", "UGC"),
+        # not_male = women + unknown (default) · female = women only · off
+        gender_filter=_env("GENDER_FILTER", "not_male").lower(),
         queries_file=Path(_env("QUERIES_FILE", "config/search_queries.txt")),
         queries_per_run=int(_env("QUERIES_PER_RUN", "6")),
         platforms=platforms,

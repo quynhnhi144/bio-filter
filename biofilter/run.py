@@ -11,6 +11,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime
 from zoneinfo import ZoneInfo
 
+from biofilter.core.gender import FEMALE, MALE, guess_gender, keep
 from biofilter.core.links import INSTAGRAM
 from biofilter.core.match import matched_fields
 from biofilter.core.queries import load_queries, pick_queries, record_run
@@ -31,10 +32,13 @@ class RunSummary:
     enriched: int
     notes: list[str] = field(default_factory=list)
     quota: dict[str, tuple[int, int]] = field(default_factory=dict)  # source → (used this month, cap)
+    dropped_male: int = 0
+    gender_mode: str = "off"
 
 
 def execute(*, store, match_keywords, all_queries, queries_per_run, search_sources,
-            apify: ApifySource | None, graph: InstagramGraph | None, now: datetime) -> RunSummary:
+            apify: ApifySource | None, graph: InstagramGraph | None, now: datetime,
+            gender_mode: str = "off", name_gender=None) -> RunSummary:
     today = now.date()
     notes: list[str] = []
     seen = store.load_seen()
@@ -103,7 +107,17 @@ def execute(*, store, match_keywords, all_queries, queries_per_run, search_sourc
                 notes.append(f"IG Graph API lỗi: {e}")
                 break
 
-    matched = [(p, f) for p in fresh if (f := matched_fields(p, match_keywords))]
+    matched, dropped_male = [], 0
+    for p in fresh:
+        if not (f := matched_fields(p, match_keywords)):
+            continue
+        if gender_mode != "off":
+            guess = guess_gender(p, name_gender)
+            p.gender, p.gender_reasons = guess.label, ", ".join(guess.reasons)
+            if not keep(guess, gender_mode):
+                dropped_male += guess.label == MALE
+                continue
+        matched.append((p, f))
     matched_urls = {p.url for p, _ in matched}
     tab = store.write_day(today, matched)
     # Only remember accounts we actually judged. One known just by username (a post's
@@ -116,7 +130,8 @@ def execute(*, store, match_keywords, all_queries, queries_per_run, search_sourc
     store.log_usage(now, today, ", ".join(f"{k}:{v}" for k, v in raw.items()) or "-", len(queries),
                     sum(raw.values()), len(fresh), len(matched), apify_usd)
 
-    return RunSummary(today, tab, queries, raw, len(fresh), matched, apify_usd, enriched, notes, quota)
+    return RunSummary(today, tab, queries, raw, len(fresh), matched, apify_usd, enriched, notes, quota,
+                      dropped_male, gender_mode)
 
 
 def report(summary: RunSummary, sheet_url: str) -> str:
@@ -133,6 +148,10 @@ def report(summary: RunSummary, sheet_url: str) -> str:
         f"{', '.join(f'{k} {u}/{c}' for k, (u, c) in summary.quota.items()) or '-'}",
         f"- Google Sheet: {sheet_url}",
     ]
+    if summary.gender_mode != "off":
+        women = sum(p.gender == FEMALE for p, _ in summary.matched)
+        lines.insert(-3, f"- Giới tính (ước đoán): nữ {women}, chưa rõ {len(summary.matched) - women}, "
+                         f"bỏ {summary.dropped_male} account đoán là nam")
     if summary.notes:
         lines += ["", "### Ghi chú"] + [f"- {n}" for n in summary.notes]
     if summary.matched:
@@ -191,10 +210,15 @@ def main(argv: list[str] | None = None) -> None:
     else:
         store, sources, apify, graph = build(cfg)
 
+    name_gender = None
+    if cfg.gender_filter != "off":
+        from biofilter.enrich.names import name_gender
+
     summary = execute(
         store=store, match_keywords=cfg.match_keywords, all_queries=all_queries,
         queries_per_run=cfg.queries_per_run, search_sources=sources, apify=apify, graph=graph,
         now=datetime.now(ZoneInfo(cfg.timezone)),
+        gender_mode=cfg.gender_filter, name_gender=name_gender,
     )
     text = report(summary, store.url())
     print(text)

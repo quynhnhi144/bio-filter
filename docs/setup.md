@@ -163,6 +163,7 @@ Repo → **Settings → Secrets and variables → Actions**.
 | Tên | Mặc định | Ý nghĩa |
 |---|---|---|
 | `MATCH_KEYWORDS` | `UGC` | Keyword để lọc, nhiều keyword cách nhau bằng dấu phẩy |
+| `GENDER_FILTER` | `not_male` | Lọc giới tính (ước đoán): `not_male` = giữ Nữ + Chưa rõ, chỉ bỏ account đoán chắc là Nam · `female` = chỉ giữ Nữ · `off` = không lọc |
 | `QUERIES_PER_RUN` | `6` | Số từ khoá tìm kiếm mỗi lần chạy |
 | `PLATFORMS` | `instagram,tiktok` | Nền tảng |
 | `SEARLO_MONTHLY_CAP` | `500` | Trần lượt Searlo mỗi tháng |

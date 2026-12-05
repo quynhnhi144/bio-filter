@@ -13,6 +13,8 @@ class Profile:
     source: str = ""   # which adapter found it: brave / apify / ig_graph / fake
     query: str = ""    # the search phrase that surfaced it (drives query stats)
     enriched: bool = False
+    gender: str = ""           # core.gender label, set after keyword matching
+    gender_reasons: str = ""
 
     @property
     def url(self) -> str:
