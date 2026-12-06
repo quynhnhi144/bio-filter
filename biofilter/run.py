@@ -13,7 +13,7 @@ from zoneinfo import ZoneInfo
 
 from collections import Counter
 
-from biofilter.core.contact import extract_email, extract_link
+from biofilter.core.contact import clean_link, extract_email, extract_link
 from biofilter.core.gender import FEMALE, MALE, guess_gender, keep
 from biofilter.core.locale import TARGET_COUNTRIES, guess_locale
 from biofilter.core.links import INSTAGRAM
@@ -21,7 +21,7 @@ from biofilter.core.match import matched_fields
 from biofilter.core.queries import load_queries, pick_queries, record_run
 from biofilter.enrich.ig_graph import InstagramGraph, RateLimited
 from biofilter.models import Profile
-from biofilter.sources.apify import ApifySource
+from biofilter.sources.apify import ApifyEnricher, ApifySource
 
 
 @dataclass
@@ -45,7 +45,8 @@ def execute(*, store, match_keywords, all_queries, queries_per_run, search_sourc
             apify: ApifySource | None, graph: InstagramGraph | None, now: datetime,
             gender_mode: str = "off", name_gender=None,
             locale_filter: bool = False, target_countries: list[str] | None = None,
-            detect_language=None) -> RunSummary:
+            detect_language=None, apify_enricher: ApifyEnricher | None = None,
+            apify_search_always: bool = False) -> RunSummary:
     today = now.date()
     notes: list[str] = []
     seen = store.load_seen()
@@ -65,38 +66,56 @@ def execute(*, store, match_keywords, all_queries, queries_per_run, search_sourc
 
     month = today.strftime("%Y-%m")
     quota: dict[str, tuple[int, int]] = {}
+    # Fallback chain: each engine only gets the queries the ones before it couldn't serve
+    # (out of credits / monthly cap). With Searlo working, Brave isn't touched at all.
+    remaining = list(queries)
     for src in search_sources:
+        if not remaining:
+            break
         cap = getattr(src, "monthly_cap", None)
         if cap is not None:
             used = store.requests_used(src.name, month)
             src.allowance = max(0, cap - used)
             if not src.allowance:
                 quota[src.name] = (used, cap)
-                notes.append(f"{src.name}: đã dùng hết {cap} lượt của tháng {month}, bỏ qua")
+                notes.append(f"{src.name}: đã dùng hết {cap} lượt của tháng {month}, chuyển nguồn sau")
                 continue
-        for q in queries:
+        served = []
+        for q in remaining:
             try:
                 merge(src.search(q), src.name)
-            except Exception as e:  # one broken source/query must not sink the run
-                notes.append(f"{src.name} lỗi với '{q}': {e}")
+            except Exception as e:  # one broken source/query must not sink the run;
+                notes.append(f"{src.name} lỗi với '{q}': {e}")  # the next source retries it
+                continue
             if getattr(src, "exhausted", False):
                 notes.append(f"{src.name}: dừng sớm, {src.stop_reason}")
                 break
+            served.append(q)
+        remaining = [q for q in remaining if q not in served]
         notes += [f"{src.name} lỗi {e}" for e in getattr(src, "errors", [])]
         if spent := getattr(src, "requests", 0):
             store.add_requests(src.name, month, spent)
         if cap is not None:
             quota[src.name] = (store.requests_used(src.name, month), cap)
 
+    # Apify's own search: always if APIFY_QUERIES_PER_RUN > 0, otherwise only as the last
+    # fallback when no search engine could serve today's queries. Same monthly budget.
     apify_usd = 0.0
-    if apify:
+    apify_queries = queries if apify_search_always else remaining
+    if apify and apify_queries:
+        if not apify_search_always:
+            notes.append(f"Không còn search engine nào dùng được, chuyển sang Apify tự tìm ({len(apify_queries)} từ khoá)")
         try:
-            result = apify.collect(queries, today, store.spent_on(today))
+            result = apify.collect(apify_queries, today, store.spent_on(today))
+            for prof in result.profiles:   # already the real profile: don't pay to read it again
+                prof.enriched = bool(prof.bio or prof.bio_link)
             merge(result.profiles, apify.name)
             apify_usd = result.spent_usd
             notes.append(result.note)
         except Exception as e:
             notes.append(f"Apify lỗi: {e}")
+    elif remaining:
+        notes.append(f"{len(remaining)} từ khoá chưa tìm được vì hết nguồn: {', '.join(remaining)}")
 
     fresh = [p for url, p in candidates.items() if url not in seen]
 
@@ -114,10 +133,23 @@ def execute(*, store, match_keywords, all_queries, queries_per_run, search_sourc
                 notes.append(f"IG Graph API lỗi: {e}")
                 break
 
+    if apify_enricher:
+        # Real profiles for what's still unread, most promising first: already matching
+        # "UGC" from the snippet, then accounts known only by username, then the rest.
+        todo = [p for p in fresh if not p.enriched]
+        todo.sort(key=lambda p: (not matched_fields(p, match_keywords), bool(p.bio)))
+        try:
+            result = apify_enricher.enrich(todo, today, store.spent_on(today) + apify_usd)
+            apify_usd += result.spent_usd
+            enriched += result.enriched
+            notes.append(result.note)
+        except Exception as e:
+            notes.append(f"Apify đọc profile lỗi: {e}")
+
     matched, dropped_male, dropped_locale = [], 0, 0
     for p in fresh:
         p.email = p.email or extract_email(p.name, p.bio)
-        p.bio_link = p.bio_link or extract_link(p.bio)
+        p.bio_link = clean_link(p.bio_link or extract_link(p.bio))
         if not (f := matched_fields(p, match_keywords)):
             continue
         loc = guess_locale(p, detect_language, target_countries)
@@ -154,7 +186,7 @@ def report(summary: RunSummary, sheet_url: str) -> str:
         f"- Từ khoá đã chạy: {', '.join(summary.queries) or '(không có)'}",
         f"- Kết quả thô theo nguồn: {', '.join(f'{k} {v}' for k, v in summary.raw.items()) or '0'}",
         f"- Account mới (chưa có trong _seen): {summary.new}",
-        f"- Tra bio qua IG Graph API: {summary.enriched}",
+        f"- Đọc profile thật (Graph API / Apify): {summary.enriched}",
         f"- **Account khớp keyword ghi vào tab `{summary.tab}`: {len(summary.matched)}**",
         f"- Chi phí Apify lần này: ${summary.apify_usd:.3f}",
         f"- Lượt search engine tháng này: "
@@ -200,18 +232,25 @@ def build(cfg):
     if cfg.brave_api_key:
         sources.append(BraveSearch(cfg.brave_api_key, cfg.platforms, cfg.brave_pages, cfg.brave_monthly_cap))
 
-    apify = None
+    apify = enricher = None
     if cfg.apify_token:
+        client = ApifyClient(cfg.apify_token)
+        # Apify's own keyword search (pricier): every run if APIFY_QUERIES_PER_RUN > 0,
+        # else only as the fallback once Searlo/Brave can't search any more.
         actors = [a for platform, spec in cfg.apify_actors.items()
                   if platform in cfg.platforms and (a := actor_from_env(platform, *spec))]
-        apify = ApifySource(ApifyClient(cfg.apify_token), actors, cfg.apify_cycle_cap_usd, cfg.apify_queries_per_run)
+        apify = ApifySource(client, actors, cfg.apify_cycle_cap_usd,
+                            cfg.apify_queries_per_run or cfg.apify_fallback_queries)
+        if cfg.apify_enrich:
+            enricher = ApifyEnricher(client, [a for a in cfg.apify_profile_actors if a.platform in cfg.platforms],
+                                     cfg.apify_cycle_cap_usd)
 
     graph = InstagramGraph(cfg.ig_graph_token, cfg.ig_user_id, cfg.graph_api_version) \
         if cfg.ig_graph_token and cfg.ig_user_id else None
 
     if not sources and not apify:
         sys.exit("Chưa cấu hình nguồn tìm kiếm nào (SEARLO_API_KEY, BRAVE_API_KEY hoặc APIFY_TOKEN).")
-    return store, sources, apify, graph
+    return store, sources, apify, graph, enricher
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -227,9 +266,9 @@ def main(argv: list[str] | None = None) -> None:
     if args.dry_run:
         from biofilter.sources.fake import FakeSource
         from biofilter.store import MemoryStore
-        store, sources, apify, graph = MemoryStore(), [FakeSource()], None, None
+        store, sources, apify, graph, enricher = MemoryStore(), [FakeSource()], None, None, None
     else:
-        store, sources, apify, graph = build(cfg)
+        store, sources, apify, graph, enricher = build(cfg)
 
     from biofilter.enrich.language import detect_language
     from biofilter.enrich.names import name_gender
@@ -240,7 +279,8 @@ def main(argv: list[str] | None = None) -> None:
         now=datetime.now(ZoneInfo(cfg.timezone)),
         gender_mode=cfg.gender_filter, name_gender=name_gender,
         locale_filter=cfg.locale_filter, target_countries=cfg.target_countries,
-        detect_language=detect_language,
+        detect_language=detect_language, apify_enricher=enricher,
+        apify_search_always=cfg.apify_queries_per_run > 0,
     )
     text = report(summary, store.url())
     print(text)

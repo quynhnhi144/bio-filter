@@ -27,6 +27,9 @@ class ActorSpec:
     actor_id: str            # "owner~actor-name"
     input_template: dict     # "{query}" / "{limit}" placeholders get filled per call
     price_per_1000_usd: float
+    # Some actors refuse a maxTotalChargeUsd below a floor (clockworks~tiktok-scraper: $0.50).
+    # Cost is still bounded by maxItems × price; the floor only has to fit in the cycle.
+    min_charge_usd: float = 0.0
 
 
 @dataclass(frozen=True)
@@ -70,7 +73,8 @@ def profile_from_item(item: dict, platform: str, query: str) -> Profile | None:
         username=username.lstrip("@"),
         name=_pick(item, "fullName", "full_name", "nickname", "nickName", "displayName") or _pick(author, "nickName", "nickname"),
         bio=_pick(item, "biography", "bio", "signature") or _pick(author, "signature"),
-        bio_link=_pick(item, "externalUrl", "external_url", "bioLink", "website") or _pick(author, "bioLink"),
+        bio_link=_pick(item, "externalUrl", "external_url", "bioLink", "website") or _pick(author, "bioLink")
+        or next((u.get("url") for u in item.get("externalUrls") or [] if isinstance(u, dict) and u.get("url")), ""),
         email=_pick(item, "publicEmail", "public_email", "businessEmail", "business_email", "email",
                     "contactEmail") or _pick(author, "email"),
         source="apify",
@@ -127,16 +131,23 @@ class ApifySource:
         per_actor = allowance / len(self.actors)
         profiles: list[Profile] = []
         errors: list[str] = []
+        committed = 0.0  # worst case of every call made so far
         for actor in self.actors:
             wanted = min(self.queries_per_run, len(queries))
             calls, items = plan_calls(per_actor, actor.price_per_1000_usd, wanted, MIN_ITEMS_PER_CALL)
             for query in queries[:calls]:
+                charge = max(per_actor / calls, actor.min_charge_usd)
+                if before.used_usd + committed + charge > self.cycle_cap_usd:
+                    errors.append(f"{actor.actor_id}: cần trần tối thiểu ${actor.min_charge_usd:.2f}/lần, "
+                                  f"chu kỳ không còn đủ, bỏ qua")
+                    break
+                committed += charge
                 try:
                     rows = self.client.run_actor(
                         actor.actor_id,
                         fill_template(actor.input_template, query, items),
                         max_items=items,
-                        max_charge_usd=per_actor / calls,
+                        max_charge_usd=charge,
                     )
                 except requests.RequestException as e:
                     errors.append(f"{actor.actor_id} '{query}': {e}")
@@ -151,7 +162,106 @@ class ApifySource:
         return ApifyResult(profiles, spent, note)
 
 
-def actor_from_env(platform: str, actor_id: str, input_json: str, price: str) -> ActorSpec | None:
+def actor_from_env(platform: str, actor_id: str, input_json: str, price: str,
+                   min_charge: str = "0") -> ActorSpec | None:
     if not actor_id:
         return None
-    return ActorSpec(platform, actor_id, json.loads(input_json), float(price))
+    return ActorSpec(platform, actor_id, json.loads(input_json), float(price), float(min_charge or 0))
+
+
+# --- enrichment: read real profiles for usernames another source found -------------
+
+IG_PROFILE_ACTOR = "apify~instagram-profile-scraper"      # $2.60 / 1,000 profiles (Free tier, 12/2026)
+TIKTOK_PROFILE_ACTOR = "clockworks~tiktok-profile-scraper"  # $3.00 / 1,000 results, 1 result per profile
+CALL_OVERHEAD_USD = 0.002                                  # actor-start events and rounding
+
+
+@dataclass(frozen=True)
+class ProfileActor:
+    platform: str
+    actor_id: str
+    price_per_1000_usd: float
+
+    def run_input(self, usernames: list[str]) -> dict:
+        if self.platform == "instagram":
+            return {"usernames": usernames}
+        return {"profiles": usernames, "resultsPerPage": 1, "profileScrapeSections": ["videos"]}
+
+    def cost(self, n: int) -> float:
+        return n * self.price_per_1000_usd / 1000 + CALL_OVERHEAD_USD
+
+
+@dataclass
+class EnrichResult:
+    enriched: int
+    spent_usd: float
+    note: str
+
+
+class ApifyEnricher:
+    """Reads bio, website link and e-mail from the real profile page (Searlo/Google only
+    sees what it indexed: often a post caption, never the website field). Profiles are
+    taken in the given priority order until today's Apify allowance is used up."""
+
+    name = "apify"
+
+    def __init__(self, client: ApifyClient, actors: list[ProfileActor], cycle_cap_usd: float):
+        self.client = client
+        self.actors = {a.platform: a for a in actors}
+        self.cycle_cap_usd = cycle_cap_usd
+
+    def plan(self, profiles: list[Profile], allowance: float) -> dict[str, list[Profile]]:
+        """Take profiles in order while the cost of all planned calls stays within allowance."""
+        picked: dict[str, list[Profile]] = {}
+
+        def cost(counts: dict[str, int]) -> float:
+            return sum(self.actors[k].cost(n) for k, n in counts.items() if n)
+
+        for p in profiles:
+            if p.platform not in self.actors:
+                continue
+            counts = {k: len(v) for k, v in picked.items()}
+            counts[p.platform] = counts.get(p.platform, 0) + 1
+            if cost(counts) <= allowance:
+                picked.setdefault(p.platform, []).append(p)
+        return picked
+
+    def enrich(self, profiles: list[Profile], today: date, spent_today_usd: float) -> EnrichResult:
+        if not profiles:
+            return EnrichResult(0, 0.0, "Apify: không có account mới cần đọc profile")
+        before = self.client.usage()
+        allowance = daily_allowance(self.cycle_cap_usd, before.used_usd, spent_today_usd, today, before.cycle_end)
+        status = f"đã dùng ${before.used_usd:.2f}/${self.cycle_cap_usd:.2f} chu kỳ này, hôm nay còn ${allowance:.2f}"
+        picked = self.plan(profiles, allowance)
+        if not picked:
+            return EnrichResult(0, 0.0, f"Apify bỏ qua đọc profile — {status}")
+
+        done, errors = 0, []
+        for platform, group in picked.items():
+            actor = self.actors[platform]
+            by_user = {p.username.lower(): p for p in group}
+            try:
+                rows = self.client.run_actor(actor.actor_id, actor.run_input([p.username for p in group]),
+                                             max_items=len(group), max_charge_usd=actor.cost(len(group)))
+            except requests.RequestException as e:
+                errors.append(f"{actor.actor_id}: {e}")
+                continue
+            for row in rows:
+                real = profile_from_item(row, platform, "")
+                if real and (p := by_user.pop(real.username.lower(), None)):
+                    # The real profile beats a search snippet, field by field.
+                    p.name = real.name or p.name
+                    p.bio = real.bio or p.bio
+                    p.bio_link = real.bio_link or p.bio_link
+                    p.email = real.email or p.email
+                    p.enriched = True
+                    done += 1
+
+        spent = max(0.0, self.client.usage().used_usd - before.used_usd)
+        wanted = len(profiles)
+        note = f"Apify đọc profile: {done}/{wanted} account, tốn ${spent:.3f} — {status}"
+        if done < wanted:
+            note += f" (còn {wanted - done} account chưa đọc, để dành cho ngày khác hoặc Graph API)"
+        if errors:
+            note += " | lỗi: " + "; ".join(errors)
+        return EnrichResult(done, spent, note)

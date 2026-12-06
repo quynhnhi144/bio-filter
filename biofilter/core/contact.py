@@ -36,3 +36,27 @@ def extract_link(*texts: str) -> str:
             if "@" not in link and not re.fullmatch(r"[\d.]+", link):
                 return link
     return ""
+
+
+_TRACKING = re.compile(r"^(utm_\w+|fbclid|igshid|igsh|si|ref|e)$", re.I)
+
+
+def clean_link(url: str) -> str:
+    """Unwrap Instagram/Facebook/TikTok redirect wrappers and drop tracking parameters:
+    l.instagram.com/?u=https%3A%2F%2Fx.io%2Fa%3Futm_source%3Dig&e=… → https://x.io/a"""
+    from urllib.parse import parse_qsl, unquote, urlencode, urlparse, urlunparse
+
+    url = (url or "").strip()
+    for _ in range(3):  # wrappers can nest
+        parsed = urlparse(url if "://" in url else f"https://{url}")
+        host = (parsed.hostname or "").removeprefix("www.")
+        target = dict(parse_qsl(parsed.query)).get("u") or dict(parse_qsl(parsed.query)).get("target")
+        if host in ("l.instagram.com", "l.facebook.com", "lm.facebook.com") and target:
+            url = unquote(target)
+            continue
+        break
+    if not url:
+        return ""
+    parsed = urlparse(url)
+    query = [(k, v) for k, v in parse_qsl(parsed.query, keep_blank_values=True) if not _TRACKING.match(k)]
+    return urlunparse(parsed._replace(query=urlencode(query), fragment="")) if parsed.scheme else url

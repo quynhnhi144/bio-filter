@@ -6,13 +6,16 @@
 config/search_queries.txt
         │  pick_queries(): chọn N từ khoá lâu chưa chạy nhất, bỏ qua từ khoá đang "nghỉ"
         ▼
-① TÌM         Searlo, Brave (site:instagram.com / site:tiktok.com <từ khoá>), mỗi bên có trần lượt/tháng
-              Apify (chỉ APIFY_QUERIES_PER_RUN từ khoá đầu, trong ngân sách hôm nay)
+① TÌM         chuỗi dự phòng, nguồn sau chỉ nhận từ khoá nguồn trước không phục vụ được:
+              Searlo → Brave (site:instagram.com / site:tiktok.com <từ khoá>, trần lượt/tháng)
+              → Apify tự tìm (APIFY_FALLBACK_QUERIES từ khoá, chung ngân sách $4,50 với đọc profile)
         ▼     gộp theo link chuẩn hoá (core/links.py)
 ② BỎ TRÙNG    bỏ mọi link đã có trong _seen → không tốn tiền tra lại
         ▼
-③ TRA BIO     IG: Graph API Business Discovery (miễn phí; chỉ account Business/Creator)
-              TikTok: dùng bio từ nguồn tìm kiếm
+③ ĐỌC PROFILE THẬT (Google thường chỉ có caption bài đăng, không bao giờ có ô website)
+              1. IG Graph API Business Discovery: miễn phí, account Business/Creator
+              2. Apify profile scraper (IG + TikTok) cho phần còn lại, trong ngân sách hôm nay,
+                 ưu tiên: đã khớp "UGC" từ snippet → chỉ biết username → còn lại
         ▼
 ④ LỌC         lấy Email + Portfolio link từ bio (core/contact.py) nếu nguồn không có sẵn
               "UGC" ở tên / username / bio / link bio (không phân biệt hoa thường)
@@ -86,13 +89,23 @@ Profile không có trường giới tính, nên tool **đoán** từ tên, bio v
 2. `phần hôm nay = (số dư đầu ngày) ÷ (số ngày còn lại của chu kỳ)`. Bấm nhiều lần trong ngày
    không ăn sang phần của ngày mai; ngày nào không chạy thì phần đó được cộng dồn.
 3. Mỗi lần gọi actor gửi kèm `maxItems` + `maxTotalChargeUsd`: Apify tự dừng đúng giới hạn.
-4. Không đủ cho tối thiểu 10 kết quả/lần gọi thì giảm số lần gọi, hết hẳn thì bỏ qua Apify.
+4. Đọc profile: lấy lần lượt theo thứ tự ưu tiên cho tới khi tổng chi phí dự kiến (giá × số profile
+   + $0,002/lần gọi) chạm phần hôm nay. Mỗi nền tảng gọi 1 lần cho cả nhóm username.
 5. Chi phí ghi vào `_usage` là **chênh lệch usage thật** trước/sau, không phải ước tính.
+
+## Khi Searlo hết credit (phương án A → dự phòng)
+- Searlo trả 402 (hết credit) hoặc chạm trần tháng → từ khoá còn lại chuyển sang **Brave** (nếu có
+  `BRAVE_API_KEY`) → nếu cũng hết thì **Apify tự tìm**: Instagram `apify~instagram-search-scraper`
+  ($2,70/1.000, trả luôn bio + link + email, không cần đọc lại), TikTok `clockworks~tiktok-scraper`
+  ($3,70/1.000).
+- Actor TikTok bắt buộc đặt trần mỗi lần chạy ≥ $0,50; chi phí thật vẫn bị giới hạn bởi `maxItems`,
+  và tool chỉ gọi khi số dư của chu kỳ còn đủ $0,50, nên không bao giờ vượt `APIFY_CYCLE_CAP_USD`.
+- Tài khoản Apify Free không gắn thẻ: Apify tự dừng ở $5 → lớp bảo vệ cuối cùng.
 
 ## Mở rộng sau này
 | Muốn | Làm |
 |---|---|
 | Thêm search engine (Serper, SerpAPI…) | 1 file trong `sources/` kế thừa `MeteredSource` (xem `searlo.py`, khoảng 50 dòng), đăng ký trong `run.build()`, thêm biến `*_API_KEY` / `*_MONTHLY_CAP` |
-| Đổi actor Apify | Sửa biến `APIFY_*_ACTOR / _INPUT / _PRICE_PER_1000`, không cần sửa code |
+| Đổi actor Apify | Đọc profile: `APIFY_IG_PROFILE_ACTOR`, `APIFY_TIKTOK_PROFILE_ACTOR` (+ `_PRICE_PER_1000`). Tự tìm: `APIFY_*_ACTOR / _INPUT / _PRICE_PER_1000` |
 | Thêm keyword lọc | Biến `MATCH_KEYWORDS=UGC,content creator` |
 | Nhiều user, đăng nhập, dashboard, lịch sử | Bọc `core/` + `sources/` bằng FastAPI, thêm `store/postgres.py` cùng interface với `MemoryStore`. Lúc đó project theo đúng stack neonatal-care (FastAPI + PostgreSQL + Next.js) |

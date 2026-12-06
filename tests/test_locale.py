@@ -158,3 +158,12 @@ def test_day_row_fills_na():
 
 def test_link_is_not_cut_out_of_an_email_domain():
     assert extract_link("📩 nadine@josa-mgmt.com | anja@tips-media.nl") == ""
+
+
+def test_clean_link_unwraps_instagram_redirect():
+    from biofilter.core.contact import clean_link
+    wrapped = ("https://l.instagram.com/?u=https%3A%2F%2F3ce9-collabs.systeme.io%2Fugcwithnadia%3Futm_source%3Dig"
+               "%26utm_medium%3Dsocial%26fbclid%3DPAZXh0bgNhZW0%26utm_id%3D97760&e=AUBnPhf0yiyS")
+    assert clean_link(wrapped) == "https://3ce9-collabs.systeme.io/ugcwithnadia"
+    assert clean_link("linktr.ee/anna") == "linktr.ee/anna"
+    assert clean_link("https://beacons.ai/anna?ref=x&tab=2") == "https://beacons.ai/anna?tab=2"

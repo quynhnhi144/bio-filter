@@ -8,6 +8,7 @@ from pathlib import Path
 from dotenv import load_dotenv
 
 from biofilter.core.links import INSTAGRAM, PLATFORMS, TIKTOK
+from biofilter.sources.apify import IG_PROFILE_ACTOR, TIKTOK_PROFILE_ACTOR, ProfileActor
 
 
 def _env(name: str, default: str = "") -> str:
@@ -39,7 +40,10 @@ class Config:
     apify_token: str
     apify_cycle_cap_usd: float
     apify_queries_per_run: int
-    apify_actors: dict[str, tuple[str, str, str]] = field(default_factory=dict)  # platform → (id, input, price)
+    apify_actors: dict[str, tuple[str, ...]] = field(default_factory=dict)  # platform → (id, input, price)
+    apify_enrich: bool = True
+    apify_fallback_queries: int = 2
+    apify_profile_actors: list = field(default_factory=list)
     ig_graph_token: str = ""
     ig_user_id: str = ""
     graph_api_version: str = "v25.0"
@@ -82,10 +86,27 @@ def load_config() -> Config:
         searlo_monthly_cap=int(_env("SEARLO_MONTHLY_CAP", "500")),
         apify_token=_env("APIFY_TOKEN"),
         apify_cycle_cap_usd=float(_env("APIFY_CYCLE_CAP_USD", "4.5")),
-        apify_queries_per_run=int(_env("APIFY_QUERIES_PER_RUN", "2")),
+        # Apify's own keyword search costs ~2.5x reading a profile; off unless set > 0.
+        apify_queries_per_run=int(_env("APIFY_QUERIES_PER_RUN", "0")),
+        apify_enrich=_env("APIFY_ENRICH", "on").lower() != "off",
+        # Queries/run Apify searches itself when no search engine is left (scenario C).
+        apify_fallback_queries=int(_env("APIFY_FALLBACK_QUERIES", "2")),
+        apify_profile_actors=[
+            ProfileActor(INSTAGRAM, _env("APIFY_IG_PROFILE_ACTOR", IG_PROFILE_ACTOR),
+                         float(_env("APIFY_IG_PROFILE_PRICE_PER_1000", "2.6"))),
+            ProfileActor(TIKTOK, _env("APIFY_TIKTOK_PROFILE_ACTOR", TIKTOK_PROFILE_ACTOR),
+                         float(_env("APIFY_TIKTOK_PROFILE_PRICE_PER_1000", "3.0"))),
+        ],
         apify_actors={
-            INSTAGRAM: (_env("APIFY_IG_ACTOR"), _env("APIFY_IG_INPUT", "{}"), _env("APIFY_IG_PRICE_PER_1000", "5.4")),
-            TIKTOK: (_env("APIFY_TIKTOK_ACTOR"), _env("APIFY_TIKTOK_INPUT", "{}"), _env("APIFY_TIKTOK_PRICE_PER_1000", "5.0")),
+            # Input fields checked against each actor's schema on 2026-12-06.
+            # maximedupre~instagram-user-search-scraper returned 0 accounts for every query tried.
+            INSTAGRAM: (_env("APIFY_IG_ACTOR", "apify~instagram-search-scraper"),
+                        _env("APIFY_IG_INPUT", '{"search": "{query}", "searchType": "user", "searchLimit": "{limit}"}'),
+                        _env("APIFY_IG_PRICE_PER_1000", "2.7"), _env("APIFY_IG_MIN_CHARGE_USD", "0")),
+            TIKTOK: (_env("APIFY_TIKTOK_ACTOR", "clockworks~tiktok-scraper"),
+                     _env("APIFY_TIKTOK_INPUT", '{"searchQueries": ["{query}"], "searchSection": "/user", '
+                                                '"maxProfilesPerQuery": "{limit}", "resultsPerPage": "{limit}"}'),
+                     _env("APIFY_TIKTOK_PRICE_PER_1000", "3.7"), _env("APIFY_TIKTOK_MIN_CHARGE_USD", "0.5")),
         },
         ig_graph_token=_env("IG_GRAPH_TOKEN"),
         ig_user_id=_env("IG_USER_ID"),

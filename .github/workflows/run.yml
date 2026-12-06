@@ -51,10 +51,12 @@ jobs:
           SEARLO_MONTHLY_CAP: ${{ vars.SEARLO_MONTHLY_CAP }}
           APIFY_CYCLE_CAP_USD: ${{ vars.APIFY_CYCLE_CAP_USD }}
           APIFY_QUERIES_PER_RUN: ${{ vars.APIFY_QUERIES_PER_RUN }}
-          APIFY_IG_ACTOR: ${{ vars.APIFY_IG_ACTOR || 'maximedupre~instagram-user-search-scraper' }}
-          APIFY_IG_INPUT: ${{ vars.APIFY_IG_INPUT || '{"queries":["{query}"],"maxResults":"{limit}"}' }}
+          APIFY_ENRICH: ${{ vars.APIFY_ENRICH }}
+          APIFY_FALLBACK_QUERIES: ${{ vars.APIFY_FALLBACK_QUERIES }}
+          APIFY_IG_ACTOR: ${{ vars.APIFY_IG_ACTOR }}
+          APIFY_IG_INPUT: ${{ vars.APIFY_IG_INPUT }}
           APIFY_IG_PRICE_PER_1000: ${{ vars.APIFY_IG_PRICE_PER_1000 }}
-          APIFY_TIKTOK_ACTOR: ${{ vars.APIFY_TIKTOK_ACTOR || 'clockworks~tiktok-scraper' }}
-          APIFY_TIKTOK_INPUT: ${{ vars.APIFY_TIKTOK_INPUT || '{"searchQueries":["{query}"],"searchSection":"/user","resultsPerPage":"{limit}"}' }}
+          APIFY_TIKTOK_ACTOR: ${{ vars.APIFY_TIKTOK_ACTOR }}
+          APIFY_TIKTOK_INPUT: ${{ vars.APIFY_TIKTOK_INPUT }}
           APIFY_TIKTOK_PRICE_PER_1000: ${{ vars.APIFY_TIKTOK_PRICE_PER_1000 }}
           GRAPH_API_VERSION: ${{ vars.GRAPH_API_VERSION }}

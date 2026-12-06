@@ -96,21 +96,16 @@ chạy dùng cả hai, mỗi bên 12 lượt.
    dừng. Kiểm tra lại trong **Billing**.
 2. Ghi lại **ngày đăng ký**: chu kỳ $5 tính từ ngày đó.
 3. **Settings → API & Integrations** → copy **Personal API token**, dùng cho `APIFY_TOKEN`.
-4. **Quan trọng: kiểm tra actor trước lần chạy thật.** Mỗi actor đặt tên trường input khác nhau,
-   và giá có thể thay đổi:
-   - Mở trang actor Instagram mặc định:
-     <https://apify.com/maximedupre/instagram-user-search-scraper>
-   - Tab **Input → JSON**: xem tên trường cho từ khoá và số kết quả. So với
-     `APIFY_IG_INPUT` mặc định `{"queries": ["{query}"], "maxResults": "{limit}"}`. Nếu khác thì
-     đặt lại biến (bước 6). `{query}` và `{limit}` sẽ được tool tự điền.
-   - Tab **Pricing**: đặt `APIFY_IG_PRICE_PER_1000` đúng giá.
-   - Bấm **Start** một lần với 5–10 kết quả để xem tab **Output** có `username`, `biography`,
-     `externalUrl` (hoặc tên tương tự) không.
-   - Làm tương tự với actor TikTok (`clockworks~tiktok-scraper`), hoặc chọn actor TikTok khác trên
-     Apify Store và đặt `APIFY_TIKTOK_ACTOR` / `APIFY_TIKTOK_INPUT`.
+4. Không cần cấu hình actor: các actor mặc định đã được kiểm tra tên trường và giá thật (06/12/2026).
+   Việc chính của Apify là **đọc profile thật** của các username Searlo tìm được (bio đầy đủ, ô
+   website → cột Portfolio, email trong bio):
+   - Instagram: `apify~instagram-profile-scraper`, $2,60 / 1.000 profile
+   - TikTok: `clockworks~tiktok-profile-scraper`, $3,00 / 1.000 profile
+   - Với trần $4,50/chu kỳ, mỗi ngày đọc được khoảng 50–55 profile. Account chưa đọc kịp vẫn được
+     ghi với dữ liệu từ Searlo.
+   - Apify tự tìm theo từ khoá đắt hơn khoảng 2,5 lần nên mặc định tắt (`APIFY_QUERIES_PER_RUN=0`).
 
-Dù cấu hình sai, tool vẫn không vượt ngân sách vì mỗi lần gọi đều có `maxTotalChargeUsd`. Nhưng
-kết quả có thể rỗng.
+Mỗi lần gọi đều có `maxTotalChargeUsd`, nên kể cả khi giá actor thay đổi, Apify cũng tự dừng ở giới hạn.
 
 ---
 
