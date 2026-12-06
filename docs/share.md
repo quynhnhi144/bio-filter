@@ -66,6 +66,18 @@ Mở link trên trình duyệt ẩn danh:
 
 ---
 
+## Duyệt account: cột Status và tab "Approved UGC Users"
+- Mỗi tab ngày có cột **Status** (cột cuối), mặc định `New`, chọn bằng danh sách
+  **New / Discussing / Approved**. *Discussing* = đang trao đổi với account đó.
+- Đổi sang **Approved** → account được chép ngay sang tab **Approved UGC Users** (tab đầu tiên,
+  tự tạo lần đầu), cùng các cột, thêm **Ngày approve** và **Từ tab**. Không bao giờ chép trùng.
+- Đổi từ Approved sang **New** hoặc **Discussing** → account được gỡ khỏi tab Approved.
+- Menu **▶ Bio Filter → Đồng bộ lại tab Approved**: quét lại mọi tab ngày, dùng khi tab Approved bị
+  sửa tay hoặc có account được duyệt trước khi cài script.
+- Chỉ chủ Sheet và người có quyền Chỉnh sửa mới đổi được Status. Người xem chỉ đọc.
+- Cập nhật code: dán `Code.gs` mới vào Apps Script rồi **Lưu** là đủ. Phần duyệt và menu dùng ngay
+  bản đã lưu, **không cần triển khai lại** (chỉ trigger link mới cần triển khai lại khi đổi `doGet`).
+
 ## Bảo vệ chi phí
 | Lớp | Tác dụng |
 |---|---|

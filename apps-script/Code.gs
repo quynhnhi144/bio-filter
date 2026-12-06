@@ -14,12 +14,22 @@
  *   COOLDOWN_MINUTES  60   (optional) no new run within this many minutes of the last one
  *   MAX_RUNS_PER_DAY  5    (optional) per calendar day, Vietnam time
  *
+ * Approvals: set Status = "Approved" on a day tab → the row is copied to the
+ * "Approved UGC Users" tab (once); set it to "New" or "Discussing" → removed from there.
+ *
  * Setup guide: docs/share.md
  */
 
 var WORKFLOW = 'run.yml';
 var BRANCH = 'main';
 var TIMEZONE = 'Asia/Ho_Chi_Minh';
+var APPROVED_TAB = 'Approved UGC Users';
+var APPROVED = 'Approved';
+var DAY_TAB = /^\d{2}-\d{2}-\d{4}$/;      // tabs the tool writes: 06-12-2026
+var APPROVED_EXTRA = ['Ngày approve', 'Từ tab'];
+// Same look as the day tabs (biofilter/store/sheets.py → format_tab)
+var COLUMN_WIDTHS = { 'Tên Account': 114, 'Link Account': 185, 'Bio': 262 };
+var CENTERED = ['Nền tảng', 'Gender', 'Country', 'Status', 'Ngày approve', 'Từ tab'];
 
 // --- entry points -------------------------------------------------------------------
 
@@ -43,6 +53,8 @@ function onOpen() {
     .createMenu('▶ Bio Filter')
     .addItem('Chạy hôm nay', 'runFromMenu')
     .addItem('Xem các lần chạy gần đây', 'statusFromMenu')
+    .addSeparator()
+    .addItem('Đồng bộ lại tab Approved', 'syncApprovedFromMenu')
     .addToUi();
 }
 
@@ -53,6 +65,110 @@ function runFromMenu() {
 
 function statusFromMenu() {
   SpreadsheetApp.getUi().alert(statusText_());
+}
+
+// --- approvals ----------------------------------------------------------------------
+
+/** Simple trigger: runs when the owner/an editor changes a cell (also on paste / fill-down). */
+function onEdit(e) {
+  var sheet = e.range.getSheet();
+  if (!DAY_TAB.test(sheet.getName())) return;
+  var header = headerOf_(sheet);
+  var statusCol = header.indexOf('Status') + 1;
+  if (!statusCol || e.range.getColumn() > statusCol || e.range.getLastColumn() < statusCol) return;
+  var first = Math.max(e.range.getRow(), 2);
+  var last = e.range.getLastRow();
+  if (last < first) return;
+  var rows = sheet.getRange(first, 1, last - first + 1, header.length).getValues();
+  syncRows_(header, rows, sheet.getName());
+}
+
+/** Menu: re-check every day tab (e.g. approvals made before this script was installed). */
+function syncApprovedFromMenu() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var count = function () {
+    var t = ss.getSheetByName(APPROVED_TAB);
+    return t ? Math.max(t.getLastRow() - 1, 0) : 0;
+  };
+  var before = count();
+  ss.getSheets().forEach(function (sheet) {
+    if (!DAY_TAB.test(sheet.getName()) || sheet.getLastRow() < 2) return;
+    var header = headerOf_(sheet);
+    if (header.indexOf('Status') < 0) return;
+    syncRows_(header, sheet.getRange(2, 1, sheet.getLastRow() - 1, header.length).getValues(), sheet.getName());
+  });
+  var n = count();
+  SpreadsheetApp.getUi().alert('Đã đồng bộ. Tab "' + APPROVED_TAB + '" có ' + n + ' account' +
+    (n !== before ? ' (trước đó ' + before + ').' : ', không thay đổi.'));
+}
+
+/** Approved → add to the Approved tab if missing; anything else → remove it from there. */
+function syncRows_(header, rows, fromTab) {
+  var statusIdx = header.indexOf('Status');
+  var linkIdx = header.indexOf('Link Account');
+  if (statusIdx < 0 || linkIdx < 0) return;
+  var keep = header.filter(function (h) { return h !== 'Status'; });
+  var target = approvedSheet_(keep);
+  var tHeader = headerOf_(target);
+  var tLink = tHeader.indexOf('Link Account');
+  var now = Utilities.formatDate(new Date(), TIMEZONE, 'dd-MM-yyyy HH:mm');
+
+  rows.forEach(function (row) {
+    var link = String(row[linkIdx] || '').trim();
+    if (!link) return;
+    var at = findRow_(target, tLink, link);
+    if (String(row[statusIdx]).trim() === APPROVED) {
+      if (at) return;                                   // already there: never twice
+      var values = tHeader.map(function (h) {
+        if (h === APPROVED_EXTRA[0]) return now;
+        if (h === APPROVED_EXTRA[1]) return fromTab;
+        var i = header.indexOf(h);
+        return i < 0 ? '' : row[i];
+      });
+      target.appendRow(values);
+      styleRow_(target, target.getLastRow(), tHeader);
+    } else if (at) {
+      target.deleteRow(at);
+    }
+  });
+}
+
+function approvedSheet_(columns) {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sheet = ss.getSheetByName(APPROVED_TAB);
+  if (!sheet) {
+    var header = (columns || []).concat(APPROVED_EXTRA);
+    sheet = ss.insertSheet(APPROVED_TAB, 0);           // first tab, easy to find
+    sheet.getRange(1, 1, 1, header.length).setValues([header]).setFontWeight('bold');
+    sheet.setFrozenRows(1);
+    styleRow_(sheet, 1, header);
+    header.forEach(function (h, i) { sheet.setColumnWidth(i + 1, COLUMN_WIDTHS[h] || 100); });
+  }
+  return sheet;
+}
+
+function styleRow_(sheet, row, header) {
+  var range = sheet.getRange(row, 1, 1, header.length);
+  range.setVerticalAlignment('middle').setHorizontalAlignment('left').setWrap(true)
+       .setBorder(true, true, true, true, true, true);
+  header.forEach(function (h, i) {
+    if (CENTERED.indexOf(h) >= 0) sheet.getRange(row, i + 1).setHorizontalAlignment('center');
+  });
+}
+
+function headerOf_(sheet) {
+  var cols = sheet.getLastColumn();
+  return cols ? sheet.getRange(1, 1, 1, cols).getValues()[0].map(String) : [];
+}
+
+/** 1-based row of `value` in column index `col`, or 0. */
+function findRow_(sheet, col, value) {
+  if (col < 0 || sheet.getLastRow() < 2) return 0;
+  var values = sheet.getRange(2, col + 1, sheet.getLastRow() - 1, 1).getValues();
+  for (var i = 0; i < values.length; i++) {
+    if (String(values[i][0]).trim() === value) return i + 2;
+  }
+  return 0;
 }
 
 // --- core ---------------------------------------------------------------------------

@@ -6,7 +6,8 @@ Tây Ban Nha, Đan Mạch, Thuỵ Sĩ), rồi ghi vào **một Google Sheet**: m
 không bao giờ lặp lại account đã có.
 
 Cột trong Sheet: Tên Account · Username · Nền tảng · Link Account · Bio · Từ khoá tìm · Gender ·
-Email · Portfolio (link on Bio) · Country. Ô không có dữ liệu ghi `NA`.
+Email · Portfolio (link on Bio) · Country · Status. Ô không có dữ liệu ghi `NA`.
+Đổi Status sang **Approved** → account được chép sang tab **Approved UGC Users** ([chi tiết](docs/share.md#duyệt-account-cột-status-và-tab-approved-ugc-users)).
 
 ## Cách dùng
 | Ai | Bấm vào đâu |

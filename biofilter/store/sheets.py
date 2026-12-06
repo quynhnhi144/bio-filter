@@ -16,7 +16,26 @@ from biofilter.store import day_tab_name
 
 # Exactly the columns the user kept in the 03-12-2026 tab, in that order.
 DAY_HEADER = ["Tên Account", "Username", "Nền tảng", "Link Account", "Bio", "Từ khoá tìm",
-              "Gender", "Email", "Portfolio (link on Bio)", "Country"]
+              "Gender", "Email", "Portfolio (link on Bio)", "Country", "Status"]
+# Status is set by hand in the Sheet; apps-script/Code.gs copies "Approved" rows to APPROVED_TAB.
+STATUS_VALUES = ["New", "Discussing", "Approved"]   # Discussing: in talks with the account
+STATUS_COL = DAY_HEADER.index("Status") + 1
+APPROVED_TAB = "Approved UGC Users"
+# Status colours (background, text): light red / blue / green, readable in the dropdown chip.
+STATUS_COLORS = {"New": ("#F4CCCC", "#990000"), "Discussing": ("#CFE2F3", "#1155CC"),
+                 "Approved": ("#D9EAD3", "#274E13")}
+
+
+# Layout copied from the user's own formatting of the 06-12-2026 tab: thin borders, vertical
+# middle, wrapped text, these column widths. Short categorical columns are centred.
+COLUMN_WIDTHS = {"Tên Account": 114, "Link Account": 185, "Bio": 262}
+DEFAULT_WIDTH = 100
+CENTERED = {"Nền tảng", "Gender", "Country", "Status", "Ngày approve", "Từ tab"}
+
+
+def _rgb(hex_color: str) -> dict:
+    h = hex_color.lstrip("#")
+    return {k: int(h[i:i + 2], 16) / 255 for k, i in (("red", 0), ("green", 2), ("blue", 4))}
 NA = "NA"
 GENDER_LABELS = {"female": "Nữ", "male": "Nam", "unknown": "Chưa rõ"}
 SEEN_HEADER = ["Link Account", "Nền tảng", "Username", "Khớp keyword", "Ngày gặp đầu tiên"]
@@ -32,7 +51,8 @@ ISO = "%Y-%m-%d"
 def day_row(p: Profile, fields: list[str]) -> list[str]:
     country = TARGET_COUNTRIES[p.country][0] if p.country in TARGET_COUNTRIES else p.country
     return [p.name or NA, p.username, PLATFORM_LABELS.get(p.platform, p.platform), p.url, p.bio or NA,
-            p.query, GENDER_LABELS.get(p.gender, "Chưa rõ"), p.email or NA, p.bio_link or NA, country or NA]
+            p.query, GENDER_LABELS.get(p.gender, "Chưa rõ"), p.email or NA, p.bio_link or NA, country or NA,
+            STATUS_VALUES[0]]
 
 
 class SheetStore:
@@ -73,12 +93,102 @@ class SheetStore:
     def write_day(self, day: date, results: list[tuple[Profile, list[str]]]) -> str:
         # Newest day first; a second run on the same day appends to that day's tab.
         tab = day_tab_name(day)
-        ws = self._tab(tab, DAY_HEADER, index=0)
-        if ws.row_values(1) != DAY_HEADER:  # a tab made before the columns changed
-            ws.update(values=[DAY_HEADER], range_name="A1")
+        first = self.book.worksheets()[0].title if self.book.worksheets() else ""
+        ws = self._tab(tab, DAY_HEADER, index=1 if first == APPROVED_TAB else 0)  # Approved tab stays first
         if results:
             ws.append_rows([day_row(p, fields) for p, fields in results], value_input_option="RAW")
+        self.ensure_status(ws)
+        self.format_tab(ws)
         return tab
+
+    def _without_filter(self, ws, change) -> None:
+        """Sheets silently ignores formatting inside an active filter's range. Lift the
+        filter, apply `change`, then put it back with the same criteria over all columns."""
+        meta = self.book.fetch_sheet_metadata({"fields": "sheets(properties(sheetId),basicFilter)"})
+        bf = next((sh.get("basicFilter") for sh in meta["sheets"] if sh["properties"]["sheetId"] == ws.id), None)
+        if bf:
+            self.book.batch_update({"requests": [{"clearBasicFilter": {"sheetId": ws.id}}]})
+        try:
+            change()
+        finally:
+            if bf:
+                spec = {k: v for k, v in bf.items() if k in ("filterSpecs", "sortSpecs")}
+                self.book.batch_update({"requests": [{"setBasicFilter": {"filter": {
+                    "range": {"sheetId": ws.id, "startRowIndex": 0, "startColumnIndex": 0,
+                              "endColumnIndex": ws.col_count}, **spec}}}]})
+
+    def format_tab(self, ws) -> None:
+        """Borders, alignment, wrapping and column widths for every filled row."""
+        header = ws.row_values(1)
+        rows = max(len(ws.col_values(1)), 1)
+        cols = len(header)
+        sid = ws.id
+        grid = {"sheetId": sid, "startRowIndex": 0, "endRowIndex": rows, "startColumnIndex": 0, "endColumnIndex": cols}
+        line = {"style": "SOLID", "colorStyle": {"rgbColor": {}}}
+        requests = [
+            {"repeatCell": {"range": grid, "cell": {"userEnteredFormat": {
+                "verticalAlignment": "MIDDLE", "horizontalAlignment": "LEFT", "wrapStrategy": "WRAP"}},
+                "fields": "userEnteredFormat(verticalAlignment,horizontalAlignment,wrapStrategy)"}},
+            {"updateBorders": {"range": grid, **{side: line for side in
+                ("top", "bottom", "left", "right", "innerHorizontal", "innerVertical")}}},
+        ]
+        for i, name in enumerate(header):
+            if name in CENTERED:
+                requests.append({"repeatCell": {"range": {**grid, "startColumnIndex": i, "endColumnIndex": i + 1},
+                                                "cell": {"userEnteredFormat": {"horizontalAlignment": "CENTER"}},
+                                                "fields": "userEnteredFormat.horizontalAlignment"}})
+            requests.append({"updateDimensionProperties": {
+                "range": {"sheetId": sid, "dimension": "COLUMNS", "startIndex": i, "endIndex": i + 1},
+                "properties": {"pixelSize": COLUMN_WIDTHS.get(name, DEFAULT_WIDTH)}, "fields": "pixelSize"}})
+        self._without_filter(ws, lambda: self.book.batch_update({"requests": requests}))
+
+    def ensure_status(self, ws) -> None:
+        """Current header, "New" in empty Status cells, and the New/Approved dropdown.
+        Also upgrades tabs written before the Status column existed."""
+        if ws.col_count < len(DAY_HEADER):
+            ws.add_cols(len(DAY_HEADER) - ws.col_count)
+        if ws.row_values(1) != DAY_HEADER:
+            ws.update(values=[DAY_HEADER], range_name="A1")
+        rows = len(ws.col_values(1))                    # header + data rows
+        status = ws.col_values(STATUS_COL)[1:rows]
+        status += [""] * (rows - 1 - len(status))
+        if "" in status:
+            col = gspread.utils.rowcol_to_a1(1, STATUS_COL)[:-1]
+            ws.update(values=[[v or STATUS_VALUES[0]] for v in status],
+                      range_name=f"{col}2:{col}{rows}", value_input_option="RAW")
+        self._color_status(ws)
+        self._without_filter(ws, lambda: self.book.batch_update({"requests": [{"setDataValidation": {
+            "range": {"sheetId": ws.id, "startRowIndex": 1,
+                      "startColumnIndex": STATUS_COL - 1, "endColumnIndex": STATUS_COL},
+            "rule": {"condition": {"type": "ONE_OF_LIST",
+                                   "values": [{"userEnteredValue": v} for v in STATUS_VALUES]},
+                     "strict": True, "showCustomUi": True},
+        }}]}))
+
+    def _color_status(self, ws) -> None:
+        """One conditional-format rule per status on the Status column. Our old rules are
+        replaced, so re-running never piles up duplicates; the user's own rules are kept."""
+        meta = self.book.fetch_sheet_metadata({"fields": "sheets(properties(sheetId),conditionalFormats)"})
+        rules = next((sh.get("conditionalFormats", []) for sh in meta["sheets"]
+                      if sh["properties"]["sheetId"] == ws.id), [])
+
+        def ours(rule) -> bool:
+            cond = rule.get("booleanRule", {}).get("condition", {})
+            on_status = all(r.get("startColumnIndex") == STATUS_COL - 1 for r in rule.get("ranges", []))
+            return on_status and cond.get("type") == "TEXT_EQ" and \
+                cond.get("values", [{}])[0].get("userEnteredValue") in STATUS_COLORS
+
+        requests = [{"deleteConditionalFormatRule": {"sheetId": ws.id, "index": i}}
+                    for i in reversed(range(len(rules))) if ours(rules[i])]
+        status_range = {"sheetId": ws.id, "startRowIndex": 1,
+                        "startColumnIndex": STATUS_COL - 1, "endColumnIndex": STATUS_COL}
+        for value, (bg, fg) in STATUS_COLORS.items():
+            requests.append({"addConditionalFormatRule": {"index": 0, "rule": {
+                "ranges": [status_range],
+                "booleanRule": {"condition": {"type": "TEXT_EQ", "values": [{"userEnteredValue": value}]},
+                                "format": {"backgroundColor": _rgb(bg),
+                                           "textFormat": {"foregroundColor": _rgb(fg), "bold": True}}}}}})
+        self.book.batch_update({"requests": requests})
 
     def add_seen(self, profiles: list[Profile], matched_urls: set[str], day: date) -> None:
         if profiles:
