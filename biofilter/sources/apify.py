@@ -71,6 +71,8 @@ def profile_from_item(item: dict, platform: str, query: str) -> Profile | None:
         name=_pick(item, "fullName", "full_name", "nickname", "nickName", "displayName") or _pick(author, "nickName", "nickname"),
         bio=_pick(item, "biography", "bio", "signature") or _pick(author, "signature"),
         bio_link=_pick(item, "externalUrl", "external_url", "bioLink", "website") or _pick(author, "bioLink"),
+        email=_pick(item, "publicEmail", "public_email", "businessEmail", "business_email", "email",
+                    "contactEmail") or _pick(author, "email"),
         source="apify",
         query=query,
     )

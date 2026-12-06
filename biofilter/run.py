@@ -1,4 +1,4 @@
-"""One run = find → drop already-seen → enrich → match "UGC" → write today's tab.
+"""One run = find → drop already-seen → enrich → match "UGC" → country/language → gender → write.
 
     python -m biofilter.run            # real run (needs .env / GitHub secrets)
     python -m biofilter.run --dry-run  # fake data, in-memory store, no keys needed
@@ -11,7 +11,11 @@ from dataclasses import dataclass, field
 from datetime import date, datetime
 from zoneinfo import ZoneInfo
 
+from collections import Counter
+
+from biofilter.core.contact import extract_email, extract_link
 from biofilter.core.gender import FEMALE, MALE, guess_gender, keep
+from biofilter.core.locale import TARGET_COUNTRIES, guess_locale
 from biofilter.core.links import INSTAGRAM
 from biofilter.core.match import matched_fields
 from biofilter.core.queries import load_queries, pick_queries, record_run
@@ -34,11 +38,14 @@ class RunSummary:
     quota: dict[str, tuple[int, int]] = field(default_factory=dict)  # source → (used this month, cap)
     dropped_male: int = 0
     gender_mode: str = "off"
+    dropped_locale: int = 0
 
 
 def execute(*, store, match_keywords, all_queries, queries_per_run, search_sources,
             apify: ApifySource | None, graph: InstagramGraph | None, now: datetime,
-            gender_mode: str = "off", name_gender=None) -> RunSummary:
+            gender_mode: str = "off", name_gender=None,
+            locale_filter: bool = False, target_countries: list[str] | None = None,
+            detect_language=None) -> RunSummary:
     today = now.date()
     notes: list[str] = []
     seen = store.load_seen()
@@ -107,16 +114,22 @@ def execute(*, store, match_keywords, all_queries, queries_per_run, search_sourc
                 notes.append(f"IG Graph API lỗi: {e}")
                 break
 
-    matched, dropped_male = [], 0
+    matched, dropped_male, dropped_locale = [], 0, 0
     for p in fresh:
+        p.email = p.email or extract_email(p.name, p.bio)
+        p.bio_link = p.bio_link or extract_link(p.bio)
         if not (f := matched_fields(p, match_keywords)):
             continue
-        if gender_mode != "off":
-            guess = guess_gender(p, name_gender)
-            p.gender, p.gender_reasons = guess.label, ", ".join(guess.reasons)
-            if not keep(guess, gender_mode):
-                dropped_male += guess.label == MALE
-                continue
+        loc = guess_locale(p, detect_language, target_countries)
+        p.country, p.language, p.locale_reasons = loc.country, loc.language, ", ".join(loc.reasons)
+        if locale_filter and loc.target is False:
+            dropped_locale += 1
+            continue
+        guess = guess_gender(p, name_gender, loc.country)
+        p.gender, p.gender_reasons = guess.label, ", ".join(guess.reasons)
+        if not keep(guess, gender_mode):
+            dropped_male += guess.label == MALE
+            continue
         matched.append((p, f))
     matched_urls = {p.url for p, _ in matched}
     tab = store.write_day(today, matched)
@@ -131,7 +144,7 @@ def execute(*, store, match_keywords, all_queries, queries_per_run, search_sourc
                     sum(raw.values()), len(fresh), len(matched), apify_usd)
 
     return RunSummary(today, tab, queries, raw, len(fresh), matched, apify_usd, enriched, notes, quota,
-                      dropped_male, gender_mode)
+                      dropped_male, gender_mode, dropped_locale)
 
 
 def report(summary: RunSummary, sheet_url: str) -> str:
@@ -148,10 +161,18 @@ def report(summary: RunSummary, sheet_url: str) -> str:
         f"{', '.join(f'{k} {u}/{c}' for k, (u, c) in summary.quota.items()) or '-'}",
         f"- Google Sheet: {sheet_url}",
     ]
+    genders = Counter(p.gender for p, _ in summary.matched)
+    gender_line = f"- Giới tính (ước đoán): nữ {genders[FEMALE]}, nam {genders[MALE]}, " \
+                  f"chưa rõ {len(summary.matched) - genders[FEMALE] - genders[MALE]}"
     if summary.gender_mode != "off":
-        women = sum(p.gender == FEMALE for p, _ in summary.matched)
-        lines.insert(-3, f"- Giới tính (ước đoán): nữ {women}, chưa rõ {len(summary.matched) - women}, "
-                         f"bỏ {summary.dropped_male} account đoán là nam")
+        gender_line += f" · bỏ {summary.dropped_male} account đoán là nam"
+    countries = Counter(TARGET_COUNTRIES[p.country][0] if p.country in TARGET_COUNTRIES else "NA"
+                        for p, _ in summary.matched)
+    lines[-3:-3] = [
+        gender_line,
+        f"- Quốc gia: {', '.join(f'{k} {v}' for k, v in countries.most_common()) or '-'}"
+        f" · bỏ {summary.dropped_locale} account thuộc nước/ngôn ngữ khác",
+    ]
     if summary.notes:
         lines += ["", "### Ghi chú"] + [f"- {n}" for n in summary.notes]
     if summary.matched:
@@ -210,15 +231,16 @@ def main(argv: list[str] | None = None) -> None:
     else:
         store, sources, apify, graph = build(cfg)
 
-    name_gender = None
-    if cfg.gender_filter != "off":
-        from biofilter.enrich.names import name_gender
+    from biofilter.enrich.language import detect_language
+    from biofilter.enrich.names import name_gender
 
     summary = execute(
         store=store, match_keywords=cfg.match_keywords, all_queries=all_queries,
         queries_per_run=cfg.queries_per_run, search_sources=sources, apify=apify, graph=graph,
         now=datetime.now(ZoneInfo(cfg.timezone)),
         gender_mode=cfg.gender_filter, name_gender=name_gender,
+        locale_filter=cfg.locale_filter, target_countries=cfg.target_countries,
+        detect_language=detect_language,
     )
     text = report(summary, store.url())
     print(text)

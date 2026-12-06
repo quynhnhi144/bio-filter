@@ -36,6 +36,8 @@ _BIO_NOISE = [
     # TikTok: "Name (@user) on TikTok | 825 Likes. 104 Followers. bio.Watch the latest video from …"
     re.compile(rf"^.*?\(@[\w.]+\)\s+on TikTok\s*\|\s*{_N}\s+Likes\.\s*{_N}\s+Followers\.\s*", re.I),
     re.compile(r"\.?\s*Watch the latest video from .*$", re.I),
+    # TikTok: "bio.Watch Nyomi | Dutch UGC Creator's popular videos: "…". Join 9476 followers…"
+    re.compile(r"\.?\s*Watch [^\n]{0,120}?['’]s? popular videos\b.*$", re.I | re.S),
 ]
 
 # "Jenni | UGC | Digital Marketing (@ugcbyjennikonen) • Instagram photos and videos"

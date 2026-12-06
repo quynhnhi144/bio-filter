@@ -10,11 +10,15 @@ class Profile:
     name: str = ""
     bio: str = ""
     bio_link: str = ""
+    email: str = ""
     source: str = ""   # which adapter found it: brave / apify / ig_graph / fake
     query: str = ""    # the search phrase that surfaced it (drives query stats)
     enriched: bool = False
     gender: str = ""           # core.gender label, set after keyword matching
     gender_reasons: str = ""
+    country: str = ""          # core.locale: target country code / other country code / ""
+    language: str = ""         # ISO code of the bio's language
+    locale_reasons: str = ""
 
     @property
     def url(self) -> str:

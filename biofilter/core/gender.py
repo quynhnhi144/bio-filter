@@ -24,13 +24,20 @@ _PRONOUNS = [
     (re.compile(r"\bhe\s*[/|]\s*him\b|\(he\)", re.I), -3, "he/him"),
 ]
 _WORDS = [
-    # English + the Nordic/Dutch/German markets the query list targets
+    # English + the target markets' languages (DE, NL, SV, FI, ES, DA)
     (re.compile(r"\b(mom|mum|mama|mamma|momma|mommy|mother|wife|wifey|girl|girlie|woman|women|lady|"
-                r"queen|sister|bride|fiancée|mompreneur|momfluencer|äiti|kvinde|pige|jente|tjej|"
-                r"moeder|vrouw|mutter|frau|mamá|maman|femme)\b", re.I), 2, None),
-    # Not "far" (Danish father = English "so far") nor "men" ("for women & men").
-    (re.compile(r"\b(dad|daddy|father|husband|hubby|guy|dude|man|boyfriend|pappa|isä|"
-                r"vader|vater|papá|homme)\b", re.I), -2, None),
+                r"queen|sister|bride|fiancée|mompreneur|momfluencer|"
+                r"mutter|frau|mädchen|moeder|vrouw|meisje|mor|fru|kvinna|tjej|flicka|kvinde|pige|hustru|"
+                r"äiti|nainen|tyttö|vaimo|madre|mamá|mujer|chica|esposa|maman|femme)\b", re.I), 2, None),
+    # Not "far" (Danish father = English "so far"), "men" ("for women & men"), "kone" (Finnish: machine).
+    (re.compile(r"\b(dad|daddy|father|husband|hubby|guy|dude|man|boyfriend|"
+                r"vater|papa|ehemann|vader|pappa|isä|mies|padre|papá|marido|esposo|hombre|homme)\b",
+                re.I), -2, None),
+    # Feminine job titles: German -in, Spanish -a ("Content Creatorin", "creadora de contenido")
+    (re.compile(r"\b(creatorin|influencerin|bloggerin|fotografin|designerin|unternehmerin|gründerin|"
+                r"texterin|expertin|trainerin|creadora|emprendedora|fotógrafa|diseñadora|"
+                r"influenciadora|maquilladora)\b", re.I), 2, None),
+    (re.compile(r"\b(creador|emprendedor|fotógrafo|diseñador|influenciador)\b", re.I), -2, None),
 ]
 _EMOJI = [
     (re.compile("👩|🙋‍♀️|💁‍♀️|🤰|👸|🧕|🙆‍♀️|🤷‍♀️|💆‍♀️|👰"), 2, "emoji nữ"),
@@ -41,7 +48,8 @@ _USERNAME_TOKENS = [
     (re.compile(r"guy|dude|daddy", re.I), -1, None),
 ]
 # First tokens of a display name that are not a first name.
-_NOT_A_NAME = {"ugc", "the", "content", "creator", "beauty", "skincare", "official", "by", "with", "mr", "ms"}
+_NOT_A_NAME = {"ugc", "the", "content", "creator", "beauty", "skincare", "official", "by", "with", "mr", "ms",
+               "creadora", "creatorin", "contenido"}
 
 
 @dataclass(frozen=True)
@@ -74,21 +82,26 @@ def name_candidates(profile) -> list[str]:
     return out
 
 
-def _lookup_name(profile, name_gender) -> tuple[str, str | None]:
+def _lookup_name(profile, name_gender, country: str = "") -> tuple[str, str | None]:
     """First candidate the dictionary knows; failing that, the longest known name at the
     start of a glued-together username token ("thereseravn" → "therese")."""
+    def look(name):
+        return name_gender(name, country) if country else name_gender(name)
+
     candidates = name_candidates(profile)
     for name in candidates:
-        if g := name_gender(name):
+        if g := look(name):
             return name, g
     for token in candidates:  # ≥ 5 letters, or "adamska" reads as "Adam"
         for end in range(len(token) - 1, 4, -1):
-            if g := name_gender(token[:end]):
+            if g := look(token[:end]):
                 return token[:end], g
     return "", None
 
 
-def guess_gender(profile, name_gender: Callable[[str], str | None] | None = None) -> GenderGuess:
+def guess_gender(profile, name_gender: Callable[..., str | None] | None = None,
+                 country: str = "") -> GenderGuess:
+    """`country`: the guessed country code, so names are read the local way."""
     text = f"{profile.name}\n{profile.bio}"
     score, reasons = 0, []
 
@@ -112,7 +125,7 @@ def guess_gender(profile, name_gender: Callable[[str], str | None] | None = None
             add(points, f"username: {m.group(0).lower()}")
 
     if name_gender:
-        name, g = _lookup_name(profile, name_gender)
+        name, g = _lookup_name(profile, name_gender, country)
         if g == FEMALE:
             add(1, f"tên {name.capitalize()}")
         elif g == MALE:

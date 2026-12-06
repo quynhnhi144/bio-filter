@@ -40,6 +40,8 @@ jobs:
           # Variables (same page → Variables tab); empty = default from biofilter/config.py
           MATCH_KEYWORDS: ${{ vars.MATCH_KEYWORDS }}
           GENDER_FILTER: ${{ vars.GENDER_FILTER }}
+          LOCALE_FILTER: ${{ vars.LOCALE_FILTER }}
+          TARGET_COUNTRIES: ${{ vars.TARGET_COUNTRIES }}
           QUERIES_PER_RUN: ${{ vars.QUERIES_PER_RUN }}
           PLATFORMS: ${{ vars.PLATFORMS }}
           TIMEZONE: ${{ vars.TIMEZONE }}

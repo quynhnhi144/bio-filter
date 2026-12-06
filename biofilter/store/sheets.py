@@ -9,12 +9,15 @@ from datetime import date, datetime
 import gspread
 
 from biofilter.core.links import INSTAGRAM
+from biofilter.core.locale import TARGET_COUNTRIES
 from biofilter.core.queries import QueryStats
 from biofilter.models import Profile
 from biofilter.store import day_tab_name
 
-DAY_HEADER = ["Tên Account", "Username", "Nền tảng", "Link Account", "Bio", "Link Bio",
-              "Khớp ở", "Giới tính (ước đoán)", "Căn cứ", "Nguồn", "Từ khoá tìm"]
+# Exactly the columns the user kept in the 03-12-2026 tab, in that order.
+DAY_HEADER = ["Tên Account", "Username", "Nền tảng", "Link Account", "Bio", "Từ khoá tìm",
+              "Gender", "Email", "Portfolio (link on Bio)", "Country"]
+NA = "NA"
 GENDER_LABELS = {"female": "Nữ", "male": "Nam", "unknown": "Chưa rõ"}
 SEEN_HEADER = ["Link Account", "Nền tảng", "Username", "Khớp keyword", "Ngày gặp đầu tiên"]
 KEYWORDS_HEADER = ["Từ khoá", "Số lần chạy", "Tổng UGC mới", "Lần chạy gần nhất", "Số lần liên tiếp không có mới"]
@@ -22,9 +25,14 @@ USAGE_HEADER = ["Thời gian", "Ngày", "Nguồn", "Số từ khoá", "Kết qu�
                 "UGC mới", "Chi phí Apify (USD)"]
 QUOTA_HEADER = ["Tháng", "Nguồn", "Lượt đã dùng"]
 
-FIELD_LABELS = {"name": "Tên", "username": "Username", "bio": "Bio", "bio_link": "Link Bio"}
 PLATFORM_LABELS = {INSTAGRAM: "Instagram", "tiktok": "TikTok"}
 ISO = "%Y-%m-%d"
+
+
+def day_row(p: Profile, fields: list[str]) -> list[str]:
+    country = TARGET_COUNTRIES[p.country][0] if p.country in TARGET_COUNTRIES else p.country
+    return [p.name or NA, p.username, PLATFORM_LABELS.get(p.platform, p.platform), p.url, p.bio or NA,
+            p.query, GENDER_LABELS.get(p.gender, "Chưa rõ"), p.email or NA, p.bio_link or NA, country or NA]
 
 
 class SheetStore:
@@ -69,12 +77,7 @@ class SheetStore:
         if ws.row_values(1) != DAY_HEADER:  # a tab made before the columns changed
             ws.update(values=[DAY_HEADER], range_name="A1")
         if results:
-            ws.append_rows([
-                [p.name, p.username, PLATFORM_LABELS.get(p.platform, p.platform), p.url, p.bio,
-                 p.bio_link, ", ".join(FIELD_LABELS[f] for f in fields),
-                 GENDER_LABELS.get(p.gender, ""), p.gender_reasons, p.source, p.query]
-                for p, fields in results
-            ], value_input_option="RAW")
+            ws.append_rows([day_row(p, fields) for p, fields in results], value_input_option="RAW")
         return tab
 
     def add_seen(self, profiles: list[Profile], matched_urls: set[str], day: date) -> None:

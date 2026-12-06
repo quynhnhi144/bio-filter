@@ -20,6 +20,7 @@ dependencies = [
     "python-dotenv>=1.0",
     "tzdata>=2024.1",
     "gender-guesser>=0.4",
+    "lingua-language-detector>=2.0",
 ]
 
 [project.optional-dependencies]

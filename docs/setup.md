@@ -163,7 +163,9 @@ Repo → **Settings → Secrets and variables → Actions**.
 | Tên | Mặc định | Ý nghĩa |
 |---|---|---|
 | `MATCH_KEYWORDS` | `UGC` | Keyword để lọc, nhiều keyword cách nhau bằng dấu phẩy |
-| `GENDER_FILTER` | `not_male` | Lọc giới tính (ước đoán): `not_male` = giữ Nữ + Chưa rõ, chỉ bỏ account đoán chắc là Nam · `female` = chỉ giữ Nữ · `off` = không lọc |
+| `GENDER_FILTER` | `off` | Giới tính luôn được đoán và ghi vào cột Gender. `off` = giữ cả nam lẫn nữ · `not_male` = bỏ account đoán chắc là Nam · `female` = chỉ giữ Nữ |
+| `LOCALE_FILTER` | `on` | `on` = bỏ account đoán chắc là ở nước khác / viết bio bằng ngôn ngữ khác; account không rõ vẫn giữ (ghi NA) · `off` = không lọc, chỉ ghi cột |
+| `TARGET_COUNTRIES` | `DE,NL,SE,FI,ES,DK,CH` | Các nước mục tiêu (mã 2 chữ). Ngôn ngữ mục tiêu suy ra từ đây: Đức, Hà Lan, Thuỵ Điển, Phần Lan, Tây Ban Nha, Đan Mạch |
 | `QUERIES_PER_RUN` | `6` | Số từ khoá tìm kiếm mỗi lần chạy |
 | `PLATFORMS` | `instagram,tiktok` | Nền tảng |
 | `SEARLO_MONTHLY_CAP` | `500` | Trần lượt Searlo mỗi tháng |
@@ -213,7 +215,7 @@ python -m biofilter.run             # chạy thật, ghi vào Sheet
 
 ## Kiểm tra sau lần chạy thật đầu tiên
 - [ ] Sheet có tab của hôm nay, với các cột Tên Account, Username, Nền tảng, Link Account, Bio,
-      Link Bio, Khớp ở, Nguồn, Từ khoá tìm
+      Từ khoá tìm, Gender, Email, Portfolio (link on Bio), Country (ô trống ghi NA)
 - [ ] Tab ẩn `_usage` có dòng chi phí Apify khớp với **Billing** trên Apify (Apify có thể báo
       chậm vài phút)
 - [ ] Chạy lần hai trong cùng ngày: không có account nào bị lặp lại

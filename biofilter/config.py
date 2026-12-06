@@ -24,6 +24,8 @@ class Config:
     service_account_info: dict | None
     match_keywords: list[str]
     gender_filter: str
+    locale_filter: bool
+    target_countries: list[str]
     queries_file: Path
     queries_per_run: int
     platforms: list[str]
@@ -60,8 +62,12 @@ def load_config() -> Config:
         sheet_id=_env("SHEET_ID"),
         service_account_info=_service_account(),
         match_keywords=_csv("MATCH_KEYWORDS", "UGC"),
-        # not_male = women + unknown (default) · female = women only · off
-        gender_filter=_env("GENDER_FILTER", "not_male").lower(),
+        # off = keep everyone, just fill the gender column (default)
+        # not_male = women + unknown · female = women only
+        gender_filter=_env("GENDER_FILTER", "off").lower(),
+        # on = drop accounts clearly outside the target countries/languages (see core/locale.py)
+        locale_filter=_env("LOCALE_FILTER", "on").lower() != "off",
+        target_countries=[c.upper() for c in _csv("TARGET_COUNTRIES", "DE,NL,SE,FI,ES,DK,CH")],
         queries_file=Path(_env("QUERIES_FILE", "config/search_queries.txt")),
         queries_per_run=int(_env("QUERIES_PER_RUN", "6")),
         platforms=platforms,
