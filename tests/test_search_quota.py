@@ -220,3 +220,35 @@ def test_new_month_resets_the_count():
     store.add_requests("brave", "2026-11", 8)
     run(store, fresh_brave(), 1)
     assert store.requests_used("brave", "2026-12") == 6
+
+
+# --- localised boilerplate (real Searlo results, 06-12-2026) ----------------
+
+@pytest.mark.parametrize("text, bio", [
+    ("6.7K+ followers · 870 following · 252 posts · @nada.ugc: “✨curly German & English UGC Creator",
+     "✨curly German & English UGC Creator"),
+    ("Oct 26, 2026 ... 528 followers · 508 following · 17 posts · @cianna.annica: “UGC Creator Hearing aid wearer",
+     "UGC Creator Hearing aid wearer"),
+    ("3 days ago ... 844 followers · 7 posts · Lifestyle•Tech•SaaS •Beauty", "Lifestyle•Tech•SaaS •Beauty"),
+    ("Nads | UGC Content Creator (@nadsaboutyou.ugc) bei TikTok |18.2K Likes.1419 Follower*innen.UGC Creator "
+     "📩 nadine@josa-mgmt.com |📍 München.Schau dir die beliebte", "UGC Creator 📩 nadine@josa-mgmt.com |📍 München"),
+    ("anna | UGC Creator (@annaramosugc) en TikTok |12.9M me gusta.182.8K seguidores.UGC Creator 🇬🇧 | 🇪🇸."
+     "Echa un vistazo a los vídeos populares de anna", "UGC Creator 🇬🇧 | 🇪🇸"),
+    ("Ksenia • UGC in Munich 🧸 (@ksenia.okolovych) у TikTok |Уподобайки: 52.9K.Слідкувачі: 624.💗 life, beauty",
+     "💗 life, beauty"),
+    ("UGC creator Germany | Ukraine (@an_life_intiktok_) в TikTok (тикток) |313.4K лайк.20.1K подписч.Обзоры "
+     "товаров.Посмотрите популярные видео", "Обзоры товаров"),
+])
+def test_profile_bio_strips_localised_boilerplate(text, bio):
+    assert profile_bio(text) == bio
+
+
+def test_full_name_from_description_when_google_shortens_the_title():
+    p = profile_from_result({
+        "link": "https://www.instagram.com/helen.vltn/",
+        "title": "Hamburg (@helen.vltn) - UGC Creatorin - Instagram",
+        "snippet": "Helen | UGC Creatorin | Hamburg · @helen.vltn.",
+        "description": "1,562 Followers, 974 Following, 340 Posts - See Instagram photos and videos from "
+                       "Helen | UGC Creatorin |  Hamburg (@helen.vltn)",
+    }, "q")
+    assert (p.name, p.bio) == ("Helen | UGC Creatorin | Hamburg", "")

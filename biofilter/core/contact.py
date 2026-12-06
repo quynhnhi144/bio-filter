@@ -14,7 +14,7 @@ _DOT = re.compile(r"\s*[\[(]\s*dot\s*[\])]\s*", re.I)
 _TLDS = ("com|net|org|io|co|me|bio|site|store|shop|link|page|online|eu|de|nl|se|fi|es|dk|ch|at|be|no|"
          "uk|fr|it|ee|to|cc|ly|gg|app|studio|art|blog|xyz")
 _URL = re.compile(
-    rf"(?<![@\w.])(?:https?://\S+|www\.\S+|(?:[a-z0-9-]+\.)+(?:{_TLDS})(?:/[^\s,;)\]]*)?)(?![\w@])",
+    rf"(?<![@\w.-])(?:https?://\S+|www\.\S+|(?:[a-z0-9-]+\.)+(?:{_TLDS})(?:/[^\s,;)\]]*)?)(?![\w@])",
     re.I,
 )
 _TRAILING = ".,;:!?)]}\"'’”"

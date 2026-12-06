@@ -25,23 +25,33 @@ _SITE_FILTERS = {
 }
 _POST_PATH = re.compile(r"^/(p|reel|reels|tv)/|^/@[^/]+/(video|photo)/")
 
-# Boilerplate around the real bio in profile-page descriptions.
-_N = r"[\d.,]+\s*[KkMm]?"
+# Boilerplate around the real bio in profile-page descriptions. Google localises it
+# (German "bei TikTok … Follower*innen", Spanish "en TikTok … seguidores", Ukrainian …).
+_N = r"[\d.,]+\s*[KkMm]?\+?"
+_STAT = r"\s*[^\d.|]{0,20}?\d+(?:[.,]\d+)?\s*[KkMm]?[^\d.]{0,25}\."   # "18.2K Likes." / "Слідкувачі: 624."
 _BIO_NOISE = [
+    # "Oct 26, 2026 ... " / "3 days ago ... " in front of an IG snippet
+    re.compile(r"^(?:[A-Z][a-z]{2} \d{1,2}, \d{4}|\d+ \w+ ago)\s*\.\.\.\s*"),
     # IG: "3,094 Followers, 3 Following, 101 Posts - See Instagram photos and videos from X (@x)"
     re.compile(rf"^{_N}\s+Followers?,\s*{_N}\s+Following,\s*{_N}\s+Posts?\s*-\s*", re.I),
     re.compile(r"See Instagram photos and videos from .*$", re.I),
-    # IG: "13929 followers · 511 following · 285 posts · @user: “bio”"
-    re.compile(rf"^{_N}\s+followers?\s*·\s*{_N}\s+following\s*·\s*{_N}\s+posts?\s*·\s*@[\w.]+:\s*", re.I),
-    # TikTok: "Name (@user) on TikTok | 825 Likes. 104 Followers. bio.Watch the latest video from …"
-    re.compile(rf"^.*?\(@[\w.]+\)\s+on TikTok\s*\|\s*{_N}\s+Likes\.\s*{_N}\s+Followers\.\s*", re.I),
-    re.compile(r"\.?\s*Watch the latest video from .*$", re.I),
-    # TikTok: "bio.Watch Nyomi | Dutch UGC Creator's popular videos: "…". Join 9476 followers…"
+    # IG: "6.7K+ followers · 870 following · 252 posts · @user: “bio”" (each count optional)
+    re.compile(rf"^(?:{_N}\s+followers?\s*·\s*)?(?:{_N}\s+following\s*·\s*)?{_N}\s+posts?\s*·\s*"
+               r"(?:@[\w.]+(?::|\s*\.\.\.)\s*)?", re.I),
+    # TikTok: "Name (@user) on/bei/en/у TikTok (тикток) |18.2K Likes.1419 Follower*innen.bio"
+    re.compile(rf"^.*?\(@[\w.]+\)\s+\S+\s+TikTok(?:\s*\([^)]*\))?\s*\|(?:{_STAT}){{1,2}}\s*", re.I),
+    # TikTok tails: "….Watch the latest video from …", "….Schau dir die beliebten Videos …"
+    re.compile(r"\.?\s*Watch the latest video from .*$", re.I | re.S),
     re.compile(r"\.?\s*Watch [^\n]{0,120}?['’]s? popular videos\b.*$", re.I | re.S),
+    re.compile(r"\.\s*(?:Schau dir|Echa un vistazo|Bekijk|Kolla in|Katso|Se (?:de|den|det|seneste)|"
+               r"Посмотрите|Дивіться|Regarde|Guarda)\b.*$", re.I | re.S),
 ]
 
 # "Jenni | UGC | Digital Marketing (@ugcbyjennikonen) • Instagram photos and videos"
 _TITLE_NAME = re.compile(r"^(?P<name>.*?)\s*\(@[^)]+\)")
+# Google shortens titles ("Hamburg (@helen.vltn)"); descriptions keep the full name.
+_FULL_NAME = re.compile(r"(?:photos and videos from|Fotos und Videos von|fotos y videos de|"
+                        r"foto's en video's van)\s+(?P<name>.*?)\s*\(@", re.I)
 _TAGS = re.compile(r"<[^>]+>")
 # Post captions in results end with "… - @thereseravn.ugc on January 9, 2026"
 _POST_AUTHOR = re.compile(r"-\s*@?(?P<user>[A-Za-z0-9._]{1,30}) on [A-Z][a-z]+ \d{1,2}, \d{4}")
@@ -100,12 +110,18 @@ def profile_from_serp(url: str, title: str, snippet: str, query: str, source: st
     platform, username = parsed
     if is_post_url(url):  # a TikTok video: we know the account, not its bio
         return Profile(platform, username, source=source, query=query)
-    m = _TITLE_NAME.match(clean(title))
+    names = [m.group("name") for m in (_TITLE_NAME.match(clean(title)), _FULL_NAME.search(clean(snippet)),
+                                        _FULL_NAME.search(clean(alt_snippet))) if m]
+    names += [m.group("name") for text in (snippet, alt_snippet)
+              if (m := re.match(rf"^(?P<name>.*?)\s*\(@{re.escape(username)}\)\s+\S+\s+TikTok", clean(text), re.I))]
+    bio = max(profile_bio(snippet), profile_bio(alt_snippet), key=len)
+    # IG snippet "Helen | UGC Creatorin | Hamburg · @helen.vltn. …": name, not bio
+    bio = re.sub(rf"^[^\n]{{0,100}}?·\s*@{re.escape(username)}\.?\s*(?:\.\.\.\s*)?", "", bio, flags=re.I)
     return Profile(
         platform=platform,
         username=username,
-        name=m.group("name").strip() if m else "",
-        bio=max(profile_bio(snippet), profile_bio(alt_snippet), key=len),
+        name=max((" ".join(n.split()) for n in names), key=len, default=""),
+        bio=bio,
         source=source,
         query=query,
     )

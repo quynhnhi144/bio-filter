@@ -154,3 +154,7 @@ def test_day_row_fills_na():
     row = dict(zip(DAY_HEADER, day_row(p, ["name"])))
     assert row["Bio"] == row["Portfolio (link on Bio)"] == row["Email"] == row["Country"] == "NA"
     assert row["Gender"] == "Chưa rõ"
+
+
+def test_link_is_not_cut_out_of_an_email_domain():
+    assert extract_link("📩 nadine@josa-mgmt.com | anja@tips-media.nl") == ""
