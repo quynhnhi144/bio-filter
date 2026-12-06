@@ -261,7 +261,7 @@ class ApifyEnricher:
         wanted = len(profiles)
         note = f"Apify đọc profile: {done}/{wanted} account, tốn ${spent:.3f} — {status}"
         if done < wanted:
-            note += f" (còn {wanted - done} account chưa đọc, để dành cho ngày khác hoặc Graph API)"
+            note += f" (còn {wanted - done} account chưa đọc: account nào chưa khớp sẽ được đọc khi gặp lại)"
         if errors:
             note += " | lỗi: " + "; ".join(errors)
         return EnrichResult(done, spent, note)

@@ -81,3 +81,17 @@ def test_minimum_charge_only_used_when_the_cycle_can_cover_it():
     tight = FakeClient({"clockworks~tiktok-scraper": [LUISA]}, used=4.2)               # only $0.30 left
     r = ApifySource(tight, [tiktok], 4.5, 1).collect(["UGC Deutschland"], date(2026, 12, 6), 0.0)
     assert tight.calls == [] and r.profiles == []
+
+
+def test_account_the_budget_did_not_reach_stays_unseen():
+    store = MemoryStore()
+    read = Profile(INSTAGRAM, "ugc.withnadia", "Germany (Leipzig)", "Because creating content is one thing.")
+    unread = Profile(INSTAGRAM, "maybe.creator", "Maybe", "coffee & content")      # no "UGC" in the snippet
+    client = FakeClient({IG_PROFILE_ACTOR: [NADIA], TIKTOK_PROFILE_ACTOR: []}, used=4.5 - 0.0049 * 30)
+    enricher = ApifyEnricher(client, ACTORS, 4.5)
+    enricher.plan = lambda profiles, allowance: {INSTAGRAM: [read]}   # budget for one profile only
+    execute(store=store, match_keywords=["UGC"], all_queries=["q"], queries_per_run=1,
+            search_sources=[FakeSource([read, unread])], apify=None, graph=None, now=datetime(2026, 12, 6, 9),
+            apify_enricher=enricher)
+    assert "https://www.instagram.com/ugc.withnadia/" in store.seen
+    assert "https://www.instagram.com/maybe.creator/" not in store.seen

@@ -165,9 +165,13 @@ def execute(*, store, match_keywords, all_queries, queries_per_run, search_sourc
         matched.append((p, f))
     matched_urls = {p.url for p, _ in matched}
     tab = store.write_day(today, matched)
-    # Only remember accounts we actually judged. One known just by username (a post's
-    # author, no bio yet) stays unseen so a later run — e.g. once Graph API is on — can.
-    store.add_seen([p for p in fresh if p.url in matched_urls or p.bio or p.enriched], matched_urls, today)
+    # Only remember accounts we actually judged. Written to today's tab, or read from the
+    # real profile → judged. A search snippet alone counts only when nothing can read
+    # profiles; otherwise an account today's budget didn't reach stays unseen, so a later
+    # run that meets it again reads it (Google snippets are often a post caption).
+    readable = bool(apify_enricher or graph)
+    store.add_seen([p for p in fresh if p.url in matched_urls or p.enriched or (p.bio and not readable)],
+                   matched_urls, today)
 
     for q in queries:
         stats[q] = record_run(stats.get(q), sum(1 for p, _ in matched if p.query == q), today)
