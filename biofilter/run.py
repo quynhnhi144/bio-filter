@@ -19,7 +19,7 @@ from biofilter.core.locale import TARGET_COUNTRIES, guess_locale
 from biofilter.core.links import INSTAGRAM
 from biofilter.core.match import matched_fields
 from biofilter.core.queries import load_queries, pick_queries, record_run
-from biofilter.enrich.ig_graph import InstagramGraph, RateLimited
+from biofilter.enrich.ig_graph import InstagramGraph, RateLimited, TokenError
 from biofilter.models import Profile
 from biofilter.sources.apify import ApifyEnricher, ApifySource
 
@@ -39,6 +39,7 @@ class RunSummary:
     dropped_male: int = 0
     gender_mode: str = "off"
     dropped_locale: int = 0
+    warnings: list[str] = field(default_factory=list)  # need the owner's attention (shown first)
 
 
 def execute(*, store, match_keywords, all_queries, queries_per_run, search_sources,
@@ -120,6 +121,12 @@ def execute(*, store, match_keywords, all_queries, queries_per_run, search_sourc
     fresh = [p for url, p in candidates.items() if url not in seen]
 
     enriched = 0
+    warnings: list[str] = []
+    if graph and (check := getattr(graph, "check", None)):
+        usable, found = check(now)
+        warnings += found
+        if not usable:
+            graph = None   # Apify reads the Instagram profiles instead
     if graph:
         for p in fresh:
             if p.platform != INSTAGRAM:
@@ -128,6 +135,9 @@ def execute(*, store, match_keywords, all_queries, queries_per_run, search_sourc
                 enriched += graph.enrich(p)
             except RateLimited:
                 notes.append("IG Graph API: chạm giới hạn tốc độ, phần còn lại dùng dữ liệu từ nguồn tìm kiếm")
+                break
+            except TokenError as e:
+                warnings.append(str(e))
                 break
             except Exception as e:
                 notes.append(f"IG Graph API lỗi: {e}")
@@ -180,7 +190,7 @@ def execute(*, store, match_keywords, all_queries, queries_per_run, search_sourc
                     sum(raw.values()), len(fresh), len(matched), apify_usd)
 
     return RunSummary(today, tab, queries, raw, len(fresh), matched, apify_usd, enriched, notes, quota,
-                      dropped_male, gender_mode, dropped_locale)
+                      dropped_male, gender_mode, dropped_locale, warnings)
 
 
 def report(summary: RunSummary, sheet_url: str) -> str:
@@ -209,6 +219,8 @@ def report(summary: RunSummary, sheet_url: str) -> str:
         f"- Quốc gia: {', '.join(f'{k} {v}' for k, v in countries.most_common()) or '-'}"
         f" · bỏ {summary.dropped_locale} account thuộc nước/ngôn ngữ khác",
     ]
+    if summary.warnings:
+        lines[2:2] = ["### ⚠️ Cần xử lý"] + [f"- ⚠️ {w}" for w in summary.warnings] + [""]
     if summary.notes:
         lines += ["", "### Ghi chú"] + [f"- {n}" for n in summary.notes]
     if summary.matched:
@@ -288,6 +300,9 @@ def main(argv: list[str] | None = None) -> None:
     )
     text = report(summary, store.url())
     print(text)
+    if os.environ.get("GITHUB_ACTIONS"):   # yellow banner on the run page
+        for w in summary.warnings:
+            print(f"::warning title=Bio filter::{w}")
     if path := os.environ.get("GITHUB_STEP_SUMMARY"):
         with open(path, "a", encoding="utf-8") as fh:
             fh.write(text + "\n")

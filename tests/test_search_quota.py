@@ -238,6 +238,9 @@ def test_new_month_resets_the_count():
      "💗 life, beauty"),
     ("UGC creator Germany | Ukraine (@an_life_intiktok_) в TikTok (тикток) |313.4K лайк.20.1K подписч.Обзоры "
      "товаров.Посмотрите популярные видео", "Обзоры товаров"),
+    ("My UGC Journey | beginner | 📍Stockholm.Titta på UGC BY MARIEs populära videor: ”New skinca",
+     "My UGC Journey | beginner | 📍Stockholm"),
+    ('... UGC AI\'s popular videos: "Window seat view: No...". Join 43', ""),
 ])
 def test_profile_bio_strips_localised_boilerplate(text, bio):
     assert profile_bio(text) == bio

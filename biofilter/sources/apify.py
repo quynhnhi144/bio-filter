@@ -226,12 +226,18 @@ class ApifyEnricher:
                 picked.setdefault(p.platform, []).append(p)
         return picked
 
-    def enrich(self, profiles: list[Profile], today: date, spent_today_usd: float) -> EnrichResult:
+    def enrich(self, profiles: list[Profile], today: date, spent_today_usd: float,
+               budget_usd: float | None = None) -> EnrichResult:
+        """`budget_usd`: spend up to this instead of today's share (one-off backfills);
+        still never past the cycle cap."""
         if not profiles:
             return EnrichResult(0, 0.0, "Apify: không có account mới cần đọc profile")
         before = self.client.usage()
-        allowance = daily_allowance(self.cycle_cap_usd, before.used_usd, spent_today_usd, today, before.cycle_end)
-        status = f"đã dùng ${before.used_usd:.2f}/${self.cycle_cap_usd:.2f} chu kỳ này, hôm nay còn ${allowance:.2f}"
+        if budget_usd is None:
+            allowance = daily_allowance(self.cycle_cap_usd, before.used_usd, spent_today_usd, today, before.cycle_end)
+        else:
+            allowance = max(0.0, min(budget_usd, self.cycle_cap_usd - before.used_usd))
+        status = f"đã dùng ${before.used_usd:.2f}/${self.cycle_cap_usd:.2f} chu kỳ này, lần này được ${allowance:.2f}"
         picked = self.plan(profiles, allowance)
         if not picked:
             return EnrichResult(0, 0.0, f"Apify bỏ qua đọc profile — {status}")

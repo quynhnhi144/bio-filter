@@ -115,25 +115,35 @@ Dùng account Creator của bạn để tra **bio và link bio mới nhất** c�
 Business/Creator mà tool tìm được. Miễn phí và chính thức. Chưa làm bước này thì tool dùng bio từ
 Brave/Apify.
 
-1. **Liên kết IG Creator với một Facebook Page:** trên Facebook, tạo Page (để trống cũng được) →
-   Page **Settings → Linked accounts → Instagram → Connect**.
-2. Vào <https://developers.facebook.com> → **My Apps → Create app** → chọn loại **Business**.
-   Thêm sản phẩm **Instagram**, chọn kiểu **API setup with Facebook login**.
-3. Mở **Graph API Explorer** (Tools) → chọn app → thêm các quyền `instagram_basic`,
-   `pages_show_list`, `pages_read_engagement` → **Generate Access Token** → đăng nhập, chọn Page
-   và account IG.
-4. Lấy **IG_USER_ID**: trong Explorer, gọi
-   `me/accounts?fields=name,instagram_business_account` → lấy `instagram_business_account.id`.
-5. Đổi sang **token dài hạn** (token từ Explorer chỉ sống khoảng 1 giờ). Mở link sau trên trình
-   duyệt, thay các giá trị trong `<>` (App ID và App Secret nằm ở **App settings → Basic**):
-   ```
-   https://graph.facebook.com/v25.0/oauth/access_token?grant_type=fb_exchange_token&client_id=<APP_ID>&client_secret=<APP_SECRET>&fb_exchange_token=<TOKEN_NGẮN_HẠN>
-   ```
-   Kết quả có `access_token` (thường hết hạn sau khoảng 60 ngày), dùng cho `IG_GRAPH_TOKEN`.
-   **Đặt lịch nhắc làm mới** trước khi hết hạn. Khi token hết hạn, ghi chú trong phần tóm tắt lần
-   chạy sẽ báo lỗi Graph API, nhưng tool vẫn chạy tiếp với bio từ nguồn tìm kiếm.
-6. App ở chế độ **Development** là đủ khi chỉ dùng với account của chính bạn (người có vai trò
-   trong app). Nếu Meta yêu cầu App Review cho quyền nào, phần tóm tắt lần chạy sẽ hiện lỗi đó.
+1. **Tài khoản IG chuyên nghiệp + Fanpage:** chuyển IG sang **Tài khoản chuyên nghiệp** (Creator
+   hoặc Business), rồi liên kết với một Fanpage (Page **Cài đặt → Tài khoản được liên kết →
+   Instagram → Kết nối**).
+2. **Tạo app:** <https://developers.facebook.com/apps> → **Tạo ứng dụng** → ở bước *Trường hợp sử
+   dụng*, lọc **Khác** → chọn ô **Khác** → loại ứng dụng **Doanh nghiệp (Business)**. Trong app:
+   **Thêm sản phẩm → Instagram → Thiết lập**. Mục cần dùng là **API setup with Unified login**
+   (đăng nhập bằng Facebook). Không chọn đường "đăng nhập bằng Instagram" vì nó không tra được
+   profile người khác. App để chế độ **Phát triển**, không cần App Review.
+3. **Lấy IG_USER_ID:** mở **Graph API Explorer** (<https://developers.facebook.com/tools/explorer>)
+   → chọn app → **User Token** → thêm quyền `instagram_basic`, `instagram_manage_insights`,
+   `pages_show_list`, `pages_read_engagement`, `business_management` → **Generate Access Token**,
+   chọn Fanpage và IG → gọi `me/accounts?fields=name,instagram_business_account{id,username}` →
+   lấy `instagram_business_account.id` (dạng `1784…`).
+   Thiếu `instagram_manage_insights` thì tra cứu báo `(#10) Application does not have permission`.
+4. **Token không bao giờ hết hạn (System User):**
+   1. <https://business.facebook.com> → tạo **Business portfolio** (miễn phí).
+   2. **Cài đặt → Tài khoản:** thêm **Trang** (Fanpage), **Tài khoản Instagram**, và **Ứng dụng**
+      (nhập App ID của app ở bước 2).
+   3. **Người dùng → Người dùng hệ thống → Thêm**: tên `bio-filter-bot`, vai trò **Quản trị viên**.
+   4. Chọn bot → **Chỉ định tài sản**: Fanpage, IG và app, quyền **toàn quyền**.
+   5. **Tạo mã mới** → app `bio-filter` → **Thời hạn: Không bao giờ** → tick 5 quyền ở bước 3 →
+      **Tạo**. Token này là `IG_GRAPH_TOKEN`.
+5. Thử: trong Explorer dán token bot vào ô mã truy cập, gọi
+   `<IG_USER_ID>?fields=business_discovery.username(instagram){username,biography,website}`.
+
+**Tool tự kiểm tra token mỗi lần chạy** (`debug_token`). Token hết hạn, bị thu hồi, sắp hết hạn
+(≤ 14 ngày) hoặc thiếu quyền → phần **⚠️ Cần xử lý** ở đầu báo cáo lần chạy, kèm cảnh báo vàng
+trên trang GitHub Actions. Tool không dừng: Instagram profile khi đó do Apify đọc (trong ngân sách).
+Token bot chỉ mất hiệu lực khi bạn xoá bot, gỡ tài sản khỏi bot hoặc xoá app.
 
 ---
 
@@ -227,5 +237,5 @@ python -m biofilter.run             # chạy thật, ghi vào Sheet
 | `brave: đã dùng hết 900 lượt của tháng …` | Chạm trần tháng, đây là hành vi đúng. Tháng sau tự chạy lại |
 | `Apify bỏ qua: đã dùng $4.50/$4.50` | Hết ngân sách chu kỳ, đây là hành vi đúng |
 | Apify có kết quả = 0 | Tên trường input của actor không khớp, xem lại bước 4.4 |
-| `IG Graph API lỗi: 190` | Token hết hạn, làm lại bước 5.5 |
+| ⚠️ `token Graph API …` ở đầu báo cáo | Token hết hạn, bị thu hồi hoặc thiếu quyền: tạo token bot mới (bước 5.4), cập nhật `.env` và secret `IG_GRAPH_TOKEN` |
 | Nút trên web báo `GitHub trả về 404` | Sai owner/repo, hoặc token chưa có quyền Actions cho repo này |

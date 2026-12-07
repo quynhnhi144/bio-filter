@@ -43,8 +43,10 @@ _BIO_NOISE = [
     # TikTok tails: "….Watch the latest video from …", "….Schau dir die beliebten Videos …"
     re.compile(r"\.?\s*Watch the latest video from .*$", re.I | re.S),
     re.compile(r"\.?\s*Watch [^\n]{0,120}?['’]s? popular videos\b.*$", re.I | re.S),
-    re.compile(r"\.\s*(?:Schau dir|Echa un vistazo|Bekijk|Kolla in|Katso|Se (?:de|den|det|seneste)|"
+    re.compile(r"\.\s*(?:Schau dir|Echa un vistazo|Bekijk|Kolla in|Titta på|Katso|Se (?:de|den|det|seneste)|"
                r"Посмотрите|Дивіться|Regarde|Guarda)\b.*$", re.I | re.S),
+    # Snippet that starts mid-sentence in the tail: "... UGC AI's popular videos: "…". Join 43…"
+    re.compile(r"^\.\.\.\s[^\n]{0,120}?['’]s? popular videos\b.*$", re.I | re.S),
 ]
 
 # "Jenni | UGC | Digital Marketing (@ugcbyjennikonen) • Instagram photos and videos"
