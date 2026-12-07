@@ -19,7 +19,7 @@ from biofilter.core.links import INSTAGRAM, TIKTOK
 from biofilter.models import Profile
 
 NA = "NA"
-FILLABLE = {"Portfolio (link on Bio)": "bio_link", "Email": "email", "Bio": "bio", "Tên Account": "name"}
+FILLABLE = {"Portfolio (link on Bio)": "bio_link", "Email": "email", "Bio": "bio", "Account Name": "name"}
 PLATFORM_OF = {"Instagram": INSTAGRAM, "TikTok": TIKTOK}
 DAY_TAB = re.compile(r"\d{2}-\d{2}-\d{4}")
 
@@ -30,7 +30,7 @@ def rows_to_fill(values: list[list[str]], platforms: set[str]) -> list[tuple[int
     out = []
     for n, row in enumerate(values[1:], start=2):
         r = dict(zip(header, row + [""] * (len(header) - len(row))))
-        platform = PLATFORM_OF.get(r.get("Nền tảng", ""))
+        platform = PLATFORM_OF.get(r.get("Platform", ""))
         if platform in platforms and r.get("Username") and NA in (r.get("Portfolio (link on Bio)"), r.get("Email")):
             out.append((n, Profile(platform, r["Username"])))
     return out

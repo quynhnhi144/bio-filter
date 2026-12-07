@@ -14,8 +14,8 @@ from biofilter.core.queries import QueryStats
 from biofilter.models import Profile
 from biofilter.store import day_tab_name
 
-# Exactly the columns the user kept in the 03-12-2026 tab, in that order.
-DAY_HEADER = ["Tên Account", "Username", "Nền tảng", "Link Account", "Bio", "Từ khoá tìm",
+# Everything written to the Sheet is English (user rule). Columns as kept in the 03-12-2026 tab.
+DAY_HEADER = ["Account Name", "Username", "Platform", "Link Account", "Bio", "Search Keyword",
               "Gender", "Email", "Portfolio (link on Bio)", "Country", "Status"]
 # Status is set by hand in the Sheet; apps-script/Code.gs copies "Approved" rows to APPROVED_TAB.
 STATUS_VALUES = ["New", "Discussing", "Approved"]   # Discussing: in talks with the account
@@ -28,21 +28,21 @@ STATUS_COLORS = {"New": ("#F4CCCC", "#990000"), "Discussing": ("#CFE2F3", "#1155
 
 # Layout copied from the user's own formatting of the 06-12-2026 tab: thin borders, vertical
 # middle, wrapped text, these column widths. Short categorical columns are centred.
-COLUMN_WIDTHS = {"Tên Account": 114, "Link Account": 185, "Bio": 262}
+COLUMN_WIDTHS = {"Account Name": 114, "Link Account": 185, "Bio": 262}
 DEFAULT_WIDTH = 100
-CENTERED = {"Nền tảng", "Gender", "Country", "Status", "Ngày approve", "Từ tab"}
+CENTERED = {"Platform", "Gender", "Country", "Status", "Approved At", "From Tab"}
 
 
 def _rgb(hex_color: str) -> dict:
     h = hex_color.lstrip("#")
     return {k: int(h[i:i + 2], 16) / 255 for k, i in (("red", 0), ("green", 2), ("blue", 4))}
 NA = "NA"
-GENDER_LABELS = {"female": "Nữ", "male": "Nam", "unknown": "Chưa rõ"}
-SEEN_HEADER = ["Link Account", "Nền tảng", "Username", "Khớp keyword", "Ngày gặp đầu tiên"]
-KEYWORDS_HEADER = ["Từ khoá", "Số lần chạy", "Tổng UGC mới", "Lần chạy gần nhất", "Số lần liên tiếp không có mới"]
-USAGE_HEADER = ["Thời gian", "Ngày", "Nguồn", "Số từ khoá", "Kết quả thô", "Mới (chưa có trong _seen)",
-                "UGC mới", "Chi phí Apify (USD)"]
-QUOTA_HEADER = ["Tháng", "Nguồn", "Lượt đã dùng"]
+GENDER_LABELS = {"female": "Female", "male": "Male", "unknown": "Unknown"}
+SEEN_HEADER = ["Link Account", "Platform", "Username", "Matched Keyword", "First Seen"]
+KEYWORDS_HEADER = ["Keyword", "Runs", "New UGC Total", "Last Run", "Runs Without New In A Row"]
+USAGE_HEADER = ["Time", "Date", "Source", "Keywords", "Raw Results", "New (not in _seen)",
+                "New UGC", "Apify Cost (USD)"]
+QUOTA_HEADER = ["Month", "Source", "Requests Used"]
 
 PLATFORM_LABELS = {INSTAGRAM: "Instagram", "tiktok": "TikTok"}
 ISO = "%Y-%m-%d"
@@ -51,7 +51,7 @@ ISO = "%Y-%m-%d"
 def day_row(p: Profile, fields: list[str]) -> list[str]:
     country = TARGET_COUNTRIES[p.country][0] if p.country in TARGET_COUNTRIES else p.country
     return [p.name or NA, p.username, PLATFORM_LABELS.get(p.platform, p.platform), p.url, p.bio or NA,
-            p.query, GENDER_LABELS.get(p.gender, "Chưa rõ"), p.email or NA, p.bio_link or NA, country or NA,
+            p.query, GENDER_LABELS.get(p.gender, GENDER_LABELS["unknown"]), p.email or NA, p.bio_link or NA, country or NA,
             STATUS_VALUES[0]]
 
 

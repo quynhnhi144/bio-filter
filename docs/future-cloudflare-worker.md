@@ -17,7 +17,7 @@
 | Chi phí | Miễn phí | Miễn phí (100.000 request/ngày) |
 | Tài khoản thêm | Không | Tài khoản Cloudflare |
 | Link | `script.google.com/macros/s/…/exec?key=…` | `…workers.dev/?key=…` hoặc tên miền riêng |
-| Nút trong Sheet | Có (menu ▶ Bio Filter) | Không |
+| Nút trong Sheet | Có (menu 🚀 Bio Filter) | Không |
 | Nơi giữ token | Script properties (Editor của Sheet đọc được) | Worker secret (chỉ chủ tài khoản Cloudflare) |
 | Mã riêng từng người, thống kê | Tự viết thêm | Dễ: lưu Workers KV |
 | Triển khai | Dán code trong trình duyệt | `npx wrangler deploy` |

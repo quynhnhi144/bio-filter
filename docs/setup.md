@@ -219,8 +219,9 @@ python -m biofilter.run             # chạy thật, ghi vào Sheet
 ---
 
 ## Kiểm tra sau lần chạy thật đầu tiên
-- [ ] Sheet có tab của hôm nay, với các cột Tên Account, Username, Nền tảng, Link Account, Bio,
-      Từ khoá tìm, Gender, Email, Portfolio (link on Bio), Country (ô trống ghi NA)
+- [ ] Sheet có tab của hôm nay, với các cột Account Name, Username, Platform, Link Account, Bio,
+      Search Keyword, Gender, Email, Portfolio (link on Bio), Country, Status (ô trống ghi NA,
+      mọi nội dung bằng tiếng Anh)
 - [ ] Tab ẩn `_usage` có dòng chi phí Apify khớp với **Billing** trên Apify (Apify có thể báo
       chậm vài phút)
 - [ ] Chạy lần hai trong cùng ngày: không có account nào bị lặp lại

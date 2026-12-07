@@ -2,13 +2,13 @@ from biofilter.backfill import cell_updates, rows_to_fill
 from biofilter.core.links import INSTAGRAM, TIKTOK
 from biofilter.models import Profile
 
-HEADER = ["Tên Account", "Username", "Nền tảng", "Link Account", "Bio", "Từ khoá tìm",
+HEADER = ["Account Name", "Username", "Platform", "Link Account", "Bio", "Search Keyword",
           "Gender", "Email", "Portfolio (link on Bio)", "Country", "Status"]
 SINA = ["Sina 🌟 UGC Creator & SMM", "sina_ugc", "TikTok", "https://www.tiktok.com/@sina_ugc",
-        "fulltime ugc creator 💌 content@sinaweitzel.com", "q", "Nữ", "content@sinaweitzel.com", "NA", "Germany", "Discussing"]
+        "fulltime ugc creator 💌 content@sinaweitzel.com", "q", "Female", "content@sinaweitzel.com", "NA", "Germany", "Discussing"]
 NADIA = ["Germany (Leipzig)", "ugc.withnadia", "Instagram", "https://www.instagram.com/ugc.withnadia/",
-         "NA", "q", "Nữ", "NA", "NA", "Germany", "New"]
-DONE = ["Luisa", "ugc.withluisa", "TikTok", "x", "bio", "q", "Nữ", "m@x.com", "https://x.site", "Germany", "New"]
+         "NA", "q", "Female", "NA", "NA", "Germany", "New"]
+DONE = ["Luisa", "ugc.withluisa", "TikTok", "x", "bio", "q", "Female", "m@x.com", "https://x.site", "Germany", "New"]
 
 
 def test_only_rows_missing_portfolio_or_email_of_the_platform():

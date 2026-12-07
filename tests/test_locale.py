@@ -153,7 +153,7 @@ def test_day_row_fills_na():
     p = Profile(TIKTOK, "studio.ugc", "UGC Studio", gender=UNKNOWN)
     row = dict(zip(DAY_HEADER, day_row(p, ["name"])))
     assert row["Bio"] == row["Portfolio (link on Bio)"] == row["Email"] == row["Country"] == "NA"
-    assert row["Gender"] == "Chưa rõ"
+    assert row["Gender"] == "Unknown"
     assert row["Status"] == "New"
 
 

@@ -5,14 +5,16 @@ Tự động tìm account **Instagram / TikTok** có keyword (mặc định **UG
 Tây Ban Nha, Đan Mạch, Thuỵ Sĩ), rồi ghi vào **một Google Sheet**: mỗi ngày một tab (`06-12-2026`),
 không bao giờ lặp lại account đã có.
 
-Cột trong Sheet: Tên Account · Username · Nền tảng · Link Account · Bio · Từ khoá tìm · Gender ·
+Cột trong Sheet: Account Name · Username · Platform · Link Account · Bio · Search Keyword · Gender ·
 Email · Portfolio (link on Bio) · Country · Status. Ô không có dữ liệu ghi `NA`.
+**Mọi nội dung tool ghi vào Sheet đều bằng tiếng Anh** (tên cột, Gender: Female / Male / Unknown,
+Country, Status, tab ẩn).
 Đổi Status sang **Approved** → account được chép sang tab **Approved UGC Users** ([chi tiết](docs/share.md#duyệt-account-cột-status-và-tab-approved-ugc-users)).
 
 ## Cách dùng
 | Ai | Bấm vào đâu |
 |---|---|
-| Chủ tool | Trang web GitHub Pages → **▶ Chạy hôm nay**, hoặc menu **▶ Bio Filter** trong Sheet |
+| Chủ tool | Trang web GitHub Pages → **▶ Chạy hôm nay**, hoặc menu **🚀 Bio Filter** trong Sheet |
 | Bạn bè | **Trigger link**: bấm là chạy, không cần GitHub. Cách tạo link: 👉 **[docs/share.md](docs/share.md)** |
 
 Kết quả có trong Sheet sau khoảng 3–5 phút.

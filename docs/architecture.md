@@ -67,7 +67,7 @@ Profile không có trường giới tính, nên tool **đoán** từ tên, bio v
 | Chức danh dạng nữ/nam: Creatorin, Influencerin (Đức) · creadora / creador (Tây Ban Nha) | ±2 |
 | Tên trong từ điển `gender-guesser` (~40.000 tên), **tra theo nước đã đoán** ("Janne" là nam ở Phần Lan, nữ ở Đan Mạch) | ±1 |
 
-**Nữ** khi tổng điểm ≥ 1, **Nam** khi ≤ −2, còn lại **Chưa rõ**. Mặc định (`GENDER_FILTER=off`) tool
+**Female** khi tổng điểm ≥ 1, **Male** khi ≤ −2, còn lại **Unknown** (giá trị ghi trong Sheet luôn bằng tiếng Anh). Mặc định (`GENDER_FILTER=off`) tool
 **giữ cả nam lẫn nữ**, chỉ ghi kết quả vào cột Gender để lọc trong Sheet.
 
 ## Trần lượt search engine (`sources/serp.py`)

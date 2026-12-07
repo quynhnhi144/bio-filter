@@ -26,10 +26,10 @@ var TIMEZONE = 'Asia/Ho_Chi_Minh';
 var APPROVED_TAB = 'Approved UGC Users';
 var APPROVED = 'Approved';
 var DAY_TAB = /^\d{2}-\d{2}-\d{4}$/;      // tabs the tool writes: 06-12-2026
-var APPROVED_EXTRA = ['Ngày approve', 'Từ tab'];
+var APPROVED_EXTRA = ['Approved At', 'From Tab'];
 // Same look as the day tabs (biofilter/store/sheets.py → format_tab)
-var COLUMN_WIDTHS = { 'Tên Account': 114, 'Link Account': 185, 'Bio': 262 };
-var CENTERED = ['Nền tảng', 'Gender', 'Country', 'Status', 'Ngày approve', 'Từ tab'];
+var COLUMN_WIDTHS = { 'Account Name': 114, 'Link Account': 185, 'Bio': 262 };
+var CENTERED = ['Platform', 'Gender', 'Country', 'Status', 'Approved At', 'From Tab'];
 
 // --- entry points -------------------------------------------------------------------
 
@@ -50,11 +50,12 @@ function doGet(e) {
 /** Menu for the Sheet owner/editors. (Viewers never see it: simple triggers don't run read-only.) */
 function onOpen() {
   SpreadsheetApp.getUi()
-    .createMenu('▶ Bio Filter')
-    .addItem('Chạy hôm nay', 'runFromMenu')
-    .addItem('Xem các lần chạy gần đây', 'statusFromMenu')
+    // Custom menus can't be coloured; colour emoji are the only way to make it stand out.
+    .createMenu('🚀 Bio Filter')
+    .addItem('▶️ Chạy hôm nay', 'runFromMenu')
+    .addItem('📋 Xem các lần chạy gần đây', 'statusFromMenu')
     .addSeparator()
-    .addItem('Đồng bộ lại tab Approved', 'syncApprovedFromMenu')
+    .addItem('🔄 Đồng bộ lại tab Approved', 'syncApprovedFromMenu')
     .addToUi();
 }
 
