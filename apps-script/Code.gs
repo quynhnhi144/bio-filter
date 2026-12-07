@@ -108,7 +108,7 @@ function syncRows_(header, rows, fromTab) {
   var statusIdx = header.indexOf('Status');
   var linkIdx = header.indexOf('Link Account');
   if (statusIdx < 0 || linkIdx < 0) return;
-  var keep = header.filter(function (h) { return h !== 'Status'; });
+  var keep = header.filter(function (h) { return h && h !== 'Status'; });
   var target = approvedSheet_(keep);
   var tHeader = headerOf_(target);
   var tLink = tHeader.indexOf('Link Account');
@@ -159,7 +159,8 @@ function styleRow_(sheet, row, header) {
 
 function headerOf_(sheet) {
   var cols = sheet.getLastColumn();
-  return cols ? sheet.getRange(1, 1, 1, cols).getValues()[0].map(String) : [];
+  // Columns are looked up by name (users may reorder them); ignore stray spaces.
+  return cols ? sheet.getRange(1, 1, 1, cols).getValues()[0].map(function (h) { return String(h).trim(); }) : [];
 }
 
 /** 1-based row of `value` in column index `col`, or 0. */

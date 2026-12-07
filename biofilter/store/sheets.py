@@ -19,7 +19,7 @@ DAY_HEADER = ["Account Name", "Username", "Platform", "Link Account", "Bio", "Se
               "Gender", "Email", "Portfolio (link on Bio)", "Country", "Status"]
 # Status is set by hand in the Sheet; apps-script/Code.gs copies "Approved" rows to APPROVED_TAB.
 STATUS_VALUES = ["New", "Discussing", "Approved"]   # Discussing: in talks with the account
-STATUS_COL = DAY_HEADER.index("Status") + 1
+LINK_COL = "Link Account"   # one per row, never empty: used to count filled rows
 APPROVED_TAB = "Approved UGC Users"
 # Status colours (background, text): light red / blue / green, readable in the dropdown chip.
 STATUS_COLORS = {"New": ("#F4CCCC", "#990000"), "Discussing": ("#CFE2F3", "#1155CC"),
@@ -53,6 +53,28 @@ def day_row(p: Profile, fields: list[str]) -> list[str]:
     return [p.name or NA, p.username, PLATFORM_LABELS.get(p.platform, p.platform), p.url, p.bio or NA,
             p.query, GENDER_LABELS.get(p.gender, GENDER_LABELS["unknown"]), p.email or NA, p.bio_link or NA, country or NA,
             STATUS_VALUES[0]]
+
+
+def merge_header(existing: list[str]) -> tuple[list[str], list[str]]:
+    """Columns are found by NAME, so the user may reorder them or add their own anywhere.
+    Returns (header to use, our columns that are missing and get appended at the end)."""
+    current = [h.strip() for h in existing]
+    while current and not current[-1]:
+        current.pop()
+    if not current:
+        return list(DAY_HEADER), list(DAY_HEADER)
+    missing = [h for h in DAY_HEADER if h not in current]
+    return current + missing, missing
+
+
+def row_for(header: list[str], p: Profile, fields: list[str]) -> list[str]:
+    """`day_row` laid out under `header`; the user's own columns stay empty."""
+    values = dict(zip(DAY_HEADER, day_row(p, fields)))
+    return [values.get(h, "") for h in header]
+
+
+def _col_letter(index0: int) -> str:
+    return gspread.utils.rowcol_to_a1(1, index0 + 1)[:-1]
 
 
 class SheetStore:
@@ -95,11 +117,28 @@ class SheetStore:
         tab = day_tab_name(day)
         first = self.book.worksheets()[0].title if self.book.worksheets() else ""
         ws = self._tab(tab, DAY_HEADER, index=1 if first == APPROVED_TAB else 0)  # Approved tab stays first
+        header = self.ensure_columns(ws)
         if results:
-            ws.append_rows([day_row(p, fields) for p, fields in results], value_input_option="RAW")
-        self.ensure_status(ws)
+            ws.append_rows([row_for(header, p, fields) for p, fields in results],
+                           value_input_option="RAW", table_range="A1")
+        self.ensure_status(ws, header)
         self.format_tab(ws)
         return tab
+
+    def ensure_columns(self, ws) -> list[str]:
+        """Never rewrite or reorder the user's header: only append our missing columns."""
+        existing = ws.row_values(1)
+        header, missing = merge_header(existing)
+        if missing:
+            if ws.col_count < len(header):
+                ws.add_cols(len(header) - ws.col_count)
+            start = len(header) - len(missing)
+            ws.update(values=[missing], range_name=f"{_col_letter(start)}1")
+        return header
+
+    def _filled_rows(self, ws, header: list[str]) -> int:
+        """Header + data rows, counted on the Link column (wherever it is now)."""
+        return max(len(ws.col_values(header.index(LINK_COL) + 1)), 1)
 
     def _without_filter(self, ws, change) -> None:
         """Sheets silently ignores formatting inside an active filter's range. Lift the
@@ -119,8 +158,8 @@ class SheetStore:
 
     def format_tab(self, ws) -> None:
         """Borders, alignment, wrapping and column widths for every filled row."""
-        header = ws.row_values(1)
-        rows = max(len(ws.col_values(1)), 1)
+        header = [h.strip() for h in ws.row_values(1)]
+        rows = self._filled_rows(ws, header) if LINK_COL in header else max(len(ws.col_values(1)), 1)
         cols = len(header)
         sid = ws.id
         grid = {"sheetId": sid, "startRowIndex": 0, "endRowIndex": rows, "startColumnIndex": 0, "endColumnIndex": cols}
@@ -142,30 +181,28 @@ class SheetStore:
                 "properties": {"pixelSize": COLUMN_WIDTHS.get(name, DEFAULT_WIDTH)}, "fields": "pixelSize"}})
         self._without_filter(ws, lambda: self.book.batch_update({"requests": requests}))
 
-    def ensure_status(self, ws) -> None:
-        """Current header, "New" in empty Status cells, and the New/Approved dropdown.
-        Also upgrades tabs written before the Status column existed."""
-        if ws.col_count < len(DAY_HEADER):
-            ws.add_cols(len(DAY_HEADER) - ws.col_count)
-        if ws.row_values(1) != DAY_HEADER:
-            ws.update(values=[DAY_HEADER], range_name="A1")
-        rows = len(ws.col_values(1))                    # header + data rows
-        status = ws.col_values(STATUS_COL)[1:rows]
+    def ensure_status(self, ws, header: list[str] | None = None) -> None:
+        """"New" in empty Status cells of filled rows, plus the New/Discussing/Approved
+        dropdown and colours, on the Status column wherever the user has moved it."""
+        header = header or self.ensure_columns(ws)
+        idx = header.index("Status")                    # 0-based
+        rows = self._filled_rows(ws, header)            # header + data rows
+        status = ws.col_values(idx + 1)[1:rows]
         status += [""] * (rows - 1 - len(status))
         if "" in status:
-            col = gspread.utils.rowcol_to_a1(1, STATUS_COL)[:-1]
+            col = _col_letter(idx)
             ws.update(values=[[v or STATUS_VALUES[0]] for v in status],
                       range_name=f"{col}2:{col}{rows}", value_input_option="RAW")
-        self._color_status(ws)
+        self._color_status(ws, idx)
         self._without_filter(ws, lambda: self.book.batch_update({"requests": [{"setDataValidation": {
             "range": {"sheetId": ws.id, "startRowIndex": 1,
-                      "startColumnIndex": STATUS_COL - 1, "endColumnIndex": STATUS_COL},
+                      "startColumnIndex": idx, "endColumnIndex": idx + 1},
             "rule": {"condition": {"type": "ONE_OF_LIST",
                                    "values": [{"userEnteredValue": v} for v in STATUS_VALUES]},
                      "strict": True, "showCustomUi": True},
         }}]}))
 
-    def _color_status(self, ws) -> None:
+    def _color_status(self, ws, idx: int) -> None:
         """One conditional-format rule per status on the Status column. Our old rules are
         replaced, so re-running never piles up duplicates; the user's own rules are kept."""
         meta = self.book.fetch_sheet_metadata({"fields": "sheets(properties(sheetId),conditionalFormats)"})
@@ -174,14 +211,14 @@ class SheetStore:
 
         def ours(rule) -> bool:
             cond = rule.get("booleanRule", {}).get("condition", {})
-            on_status = all(r.get("startColumnIndex") == STATUS_COL - 1 for r in rule.get("ranges", []))
-            return on_status and cond.get("type") == "TEXT_EQ" and \
+            # any column: if the user moved Status, the old rule moved with it or went stale
+            return cond.get("type") == "TEXT_EQ" and \
                 cond.get("values", [{}])[0].get("userEnteredValue") in STATUS_COLORS
 
         requests = [{"deleteConditionalFormatRule": {"sheetId": ws.id, "index": i}}
                     for i in reversed(range(len(rules))) if ours(rules[i])]
         status_range = {"sheetId": ws.id, "startRowIndex": 1,
-                        "startColumnIndex": STATUS_COL - 1, "endColumnIndex": STATUS_COL}
+                        "startColumnIndex": idx, "endColumnIndex": idx + 1}
         for value, (bg, fg) in STATUS_COLORS.items():
             requests.append({"addConditionalFormatRule": {"index": 0, "rule": {
                 "ranges": [status_range],

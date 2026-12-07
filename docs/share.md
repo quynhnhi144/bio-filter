@@ -78,6 +78,21 @@ Mở link trên trình duyệt ẩn danh:
 - Cập nhật code: dán `Code.gs` mới vào Apps Script rồi **Lưu** là đủ. Phần duyệt và menu dùng ngay
   bản đã lưu, **không cần triển khai lại** (chỉ trigger link mới cần triển khai lại khi đổi `doGet`).
 
+## Chỉnh sửa Sheet: được và không được
+Tool và Apps Script tìm cột **theo tên**, không theo vị trí.
+
+| Được làm thoải mái | Không nên làm |
+|---|---|
+| Kéo đổi thứ tự cột, thêm cột riêng (Notes, Giá…) ở bất kỳ đâu | **Đổi tên** các cột tool tạo (Status, Link Account, Email…) |
+| Sửa nội dung ô, đổi Status, xoá dòng | **Đổi tên tab ngày** (`dd-mm-yyyy`) |
+| Tô màu, đổi cỡ chữ, độ rộng cột, bộ lọc, sắp xếp | Sửa hoặc xoá các **tab ẩn** `_seen`, `_keywords`, `_usage`, `_quota` |
+| Đổi thứ tự tab | |
+
+- Lỡ xoá hay đổi tên một cột của tool: lần chạy sau tool **thêm lại cột đó ở cuối** (trống cho
+  các dòng cũ), không ghi đè cột hay tiêu đề của bạn.
+- Cột riêng của bạn để trống ở các dòng tool thêm mới, và không được chép sang tab Approved nếu
+  tab Approved không có cột cùng tên.
+
 ## Bảo vệ chi phí
 | Lớp | Tác dụng |
 |---|---|
