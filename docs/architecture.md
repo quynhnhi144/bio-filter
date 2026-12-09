@@ -30,7 +30,9 @@ config/search_queries.txt
 ```
 
 ## Quốc gia & ngôn ngữ (`core/locale.py`)
-Nước mục tiêu: Đức, Hà Lan, Thuỵ Điển, Phần Lan, Tây Ban Nha, Đan Mạch, Thuỵ Sĩ (`TARGET_COUNTRIES`).
+Nước mục tiêu: Đức, Hà Lan, Thuỵ Điển, Phần Lan, Tây Ban Nha, Đan Mạch, Thuỵ Sĩ, Pháp, Séc, Úc
+(`TARGET_COUNTRIES`). Úc không có ngôn ngữ mục tiêu (tiếng Anh ai cũng dùng): account Úc được nhận
+qua cờ 🇦🇺, tên nước, thành phố, số +61, tên miền .au.
 
 | Dấu hiệu quốc gia | Ví dụ |
 |---|---|

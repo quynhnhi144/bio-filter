@@ -24,10 +24,16 @@ TARGET_COUNTRIES = {
     "ES": ("Spain", ("es",)),
     "DK": ("Denmark", ("da",)),
     "CH": ("Switzerland", ("de",)),
+    "FR": ("France", ("fr",)),
+    "CZ": ("Czechia", ("cs",)),
+    # English is everyone's second language, so it can't mark Australia: Australian accounts
+    # are recognised by country signals (flag, city, +61, .com.au); plain English stays unknown.
+    "AU": ("Australia", ()),
 }
 LANGUAGE_NAMES = {
     "en": "English", "de": "German", "nl": "Dutch", "sv": "Swedish", "fi": "Finnish", "es": "Spanish",
     "da": "Danish", "nb": "Norwegian", "fr": "French", "it": "Italian", "pt": "Portuguese", "pl": "Polish",
+    "cs": "Czech", "sk": "Slovak",
 }
 
 _COUNTRY_WORDS = {
@@ -38,6 +44,10 @@ _COUNTRY_WORDS = {
     "ES": ["spain", "españa", "espana", "spanien", "spanje", "espanja", "espagne"],
     "DK": ["denmark", "danmark", "dinamarca", "dänemark", "tanska", "denemarken"],
     "CH": ["switzerland", "schweiz", "suisse", "svizzera", "suiza", "zwitserland", "sveitsi"],
+    "FR": ["france", "frankreich", "francia", "frankrijk", "frankrike", "ranska", "frankrig", "francie"],
+    "CZ": ["czechia", "czech republic", "česko", "česká republika", "cesko", "tschechien", "chequia",
+           "tsjechië", "tjeckien", "tšekki", "tjekkiet", "tchéquie"],
+    "AU": ["australia", "australien", "australië", "australie", "australija"],
 }
 _DEMONYMS = {
     "DE": ["german", "deutsch", "deutsche", "alemana", "alemán"],
@@ -47,6 +57,9 @@ _DEMONYMS = {
     "ES": ["spanish", "español", "española", "spaniard"],
     "DK": ["danish", "dansk", "danske"],
     "CH": ["swiss", "schweizer", "schweizerin"],
+    "FR": ["french", "française", "français", "francaise", "francais"],
+    "CZ": ["czech", "česká", "český", "češka", "čech"],
+    "AU": ["australian", "aussie", "aussies"],
 }
 _CITIES = {
     "DE": ["berlin", "münchen", "munich", "hamburg", "köln", "cologne", "frankfurt", "stuttgart",
@@ -58,9 +71,16 @@ _CITIES = {
            "mallorca", "ibiza", "marbella", "alicante"],
     "DK": ["københavn", "copenhagen", "aarhus", "odense", "aalborg"],
     "CH": ["zürich", "zurich", "genève", "geneva", "basel", "bern", "lausanne", "luzern", "lucerne"],
+    "FR": ["paris", "lyon", "marseille", "toulouse", "bordeaux", "nantes", "lille", "nice", "strasbourg",
+           "montpellier", "rennes"],
+    "CZ": ["praha", "prague", "prag", "brno", "ostrava", "plzeň", "plzen", "olomouc", "liberec"],
+    "AU": ["sydney", "melbourne", "brisbane", "perth", "adelaide", "gold coast", "canberra", "byron bay",
+           "hobart", "darwin"],
 }
-_PHONES = {"DE": "49", "NL": "31", "SE": "46", "FI": "358", "ES": "34", "DK": "45", "CH": "41"}
-_TLDS = {"DE": "de", "NL": "nl", "SE": "se", "FI": "fi", "ES": "es", "DK": "dk", "CH": "ch"}
+_PHONES = {"DE": "49", "NL": "31", "SE": "46", "FI": "358", "ES": "34", "DK": "45", "CH": "41",
+           "FR": "33", "CZ": "420", "AU": "61"}
+_TLDS = {"DE": "de", "NL": "nl", "SE": "se", "FI": "fi", "ES": "es", "DK": "dk", "CH": "ch",
+         "FR": "fr", "CZ": "cz", "AU": "au"}
 
 # A few strong "somewhere else" signals. Flags of any other country are detected generically.
 _OTHER_WORDS = {
@@ -69,14 +89,15 @@ _OTHER_WORDS = {
            "denver", "nashville", "dallas", "houston"],
     "UK": ["united kingdom", "england", "london", "scotland", "manchester"],
     "IE": ["ireland", "dublin"], "CA": ["canada", "toronto", "vancouver"],
-    "AU": ["australia", "sydney", "melbourne"], "NO": ["norway", "norge", "oslo", "bergen"],
-    "FR": ["france", "paris"], "IT": ["italy", "italia", "milano", "milan"],
+    "NZ": ["new zealand", "auckland", "wellington"], "NO": ["norway", "norge", "oslo", "bergen"],
+    "IT": ["italy", "italia", "milano", "milan"], "SK": ["slovakia", "slovensko", "bratislava"],
     "PT": ["portugal", "lisbon", "lisboa"], "PL": ["poland", "polska"],
     "AT": ["austria", "österreich", "wien", "vienna"], "BE": ["belgium", "belgië", "brussels"],
 }
-_OTHER_PHONES = {"US": "1", "UK": "44", "NO": "47", "FR": "33", "IT": "39", "AU": "61", "AT": "43", "BE": "32"}
-_OTHER_TLDS = {"uk": "UK", "no": "NO", "fr": "FR", "it": "IT", "pt": "PT", "pl": "PL", "at": "AT",
-               "be": "BE", "au": "AU", "ca": "CA", "ie": "IE", "us": "US"}
+_OTHER_PHONES = {"US": "1", "UK": "44", "NO": "47", "IT": "39", "AT": "43", "BE": "32", "NZ": "64",
+                 "SK": "421"}
+_OTHER_TLDS = {"uk": "UK", "no": "NO", "it": "IT", "pt": "PT", "pl": "PL", "at": "AT",
+               "be": "BE", "ca": "CA", "ie": "IE", "us": "US", "nz": "NZ", "sk": "SK"}
 
 _FLAG = re.compile("[\U0001F1E6-\U0001F1FF]{2}")
 
@@ -177,7 +198,9 @@ _FUNCTION_WORDS = {
     "es": "y de el la los las en con para soy mi tu un una que por del creo",
     "da": "jeg og er for med mit min et at af på fra til som din vi her laver hos mor",
     "nb": "jeg og er for med mitt min et at av på fra til som din vi her lager hos",
-    "fr": "je et le la les de des un une pour avec mon ma suis est",
+    "fr": "je et le la les de des un une pour avec mon ma suis est du au créatrice contenu",
+    "cs": "a je jsem se na v ve do pro s z k o to tvořím obsah moje můj tvůrkyně",
+    "sk": "a je som sa na v vo do pre s z k o to tvorím obsah moja môj",
     "it": "io e il la le di un una per con mio mia sono è",
     "pt": "eu e o a os as de um uma para com meu minha sou é",
     "pl": "i w z na dla jestem moje mój się",

@@ -168,3 +168,38 @@ def test_clean_link_unwraps_instagram_redirect():
     assert clean_link(wrapped) == "https://3ce9-collabs.systeme.io/ugcwithnadia"
     assert clean_link("linktr.ee/anna") == "linktr.ee/anna"
     assert clean_link("https://beacons.ai/anna?ref=x&tab=2") == "https://beacons.ai/anna?tab=2"
+
+
+# --- France, Czechia, Australia (added 09-12-2026) -------------------------
+
+@pytest.mark.parametrize("bio, kw, country, language", [
+    ("Créatrice de contenu UGC pour les marques beauté | je crée des vidéos authentiques", {}, "", "fr"),
+    ("UGC creator 🇫🇷 skincare & food", {}, "FR", ""),
+    ("UGC creator based in Lyon", {}, "FR", ""),
+    ("Tvořím UGC obsah pro značky, jsem máma dvou dětí", {}, "", "cs"),
+    ("UGC creator | Praha 🎬", {}, "CZ", ""),
+    ("UGC creator 🇦🇺 beauty & lifestyle", {}, "AU", ""),
+    ("Sydney based UGC creator, dog mum", {}, "AU", ""),
+    ("UGC creator for beauty brands", {"bio_link": "https://mia.com.au"}, "AU", ""),
+    ("UGC creator, Aussie mum of two", {}, "AU", ""),
+])
+def test_new_targets_are_kept(bio, kw, country, language):
+    g = loc(bio, **kw)
+    assert g.target is True
+    if country:
+        assert g.country == country
+    if language:
+        assert g.language == language
+
+
+@pytest.mark.parametrize("bio", [
+    "Tvorím UGC obsah pre značky, som mama dvoch detí a milujem kávu",   # Slovak, not Czech
+    "UGC creator based in Auckland, New Zealand",
+    "UGC creator based in Toronto",
+])
+def test_neighbours_are_not_mistaken_for_new_targets(bio):
+    assert loc(bio).target is False
+
+
+def test_plain_english_bio_still_unknown_and_kept():
+    assert loc("UGC creator for skincare and lifestyle brands").target is None

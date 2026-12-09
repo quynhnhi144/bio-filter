@@ -2,7 +2,7 @@
 
 Tự động tìm account **Instagram / TikTok** có keyword (mặc định **UGC**) trong
 **tên, username, bio hoặc link bio**, thuộc các nước mục tiêu (Đức, Hà Lan, Thuỵ Điển, Phần Lan,
-Tây Ban Nha, Đan Mạch, Thuỵ Sĩ), rồi ghi vào **một Google Sheet**: mỗi ngày một tab (`06-12-2026`),
+Tây Ban Nha, Đan Mạch, Thuỵ Sĩ, Pháp, Séc, Úc), rồi ghi vào **một Google Sheet**: mỗi ngày một tab (`06-12-2026`),
 không bao giờ lặp lại account đã có.
 
 Cột trong Sheet: Account Name · Username · Platform · Link Account · Bio · Search Keyword · Gender ·

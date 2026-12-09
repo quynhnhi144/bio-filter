@@ -170,7 +170,7 @@ Repo → **Settings → Secrets and variables → Actions**.
 | `MATCH_KEYWORDS` | `UGC` | Keyword để lọc, nhiều keyword cách nhau bằng dấu phẩy |
 | `GENDER_FILTER` | `off` | Giới tính luôn được đoán và ghi vào cột Gender. `off` = giữ cả nam lẫn nữ · `not_male` = bỏ account đoán chắc là Nam · `female` = chỉ giữ Nữ |
 | `LOCALE_FILTER` | `on` | `on` = bỏ account đoán chắc là ở nước khác / viết bio bằng ngôn ngữ khác; account không rõ vẫn giữ (ghi NA) · `off` = không lọc, chỉ ghi cột |
-| `TARGET_COUNTRIES` | `DE,NL,SE,FI,ES,DK,CH` | Các nước mục tiêu (mã 2 chữ). Ngôn ngữ mục tiêu suy ra từ đây: Đức, Hà Lan, Thuỵ Điển, Phần Lan, Tây Ban Nha, Đan Mạch |
+| `TARGET_COUNTRIES` | `DE,NL,SE,FI,ES,DK,CH,FR,CZ,AU` | Các nước mục tiêu (mã 2 chữ). Ngôn ngữ mục tiêu suy ra từ đây: Đức, Hà Lan, Thuỵ Điển, Phần Lan, Tây Ban Nha, Đan Mạch, Pháp, Séc (Úc: nhận qua dấu hiệu quốc gia, không qua ngôn ngữ) |
 | `QUERIES_PER_RUN` | `6` | Số từ khoá tìm kiếm mỗi lần chạy |
 | `PLATFORMS` | `instagram,tiktok` | Nền tảng |
 | `SEARLO_MONTHLY_CAP` | `500` | Trần lượt Searlo mỗi tháng |

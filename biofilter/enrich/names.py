@@ -10,7 +10,8 @@ from biofilter.core.gender import FEMALE, MALE
 
 _COUNTRIES = {"DE": "germany", "NL": "the_netherlands", "SE": "sweden", "FI": "finland",
               "ES": "spain", "DK": "denmark", "CH": "swiss", "NO": "norway", "UK": "great_britain",
-              "US": "usa", "FR": "france", "IT": "italy", "AT": "austria", "BE": "belgium"}
+              "US": "usa", "FR": "france", "IT": "italy", "AT": "austria", "BE": "belgium",
+              "CZ": "czech_republic", "AU": "great_britain"}
 
 
 @lru_cache(maxsize=1)

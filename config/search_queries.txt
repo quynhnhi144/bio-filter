@@ -1,6 +1,7 @@
 # Search phrases the tool rotates through (one per line, # = comment).
 # Each run picks the ones used least recently, so more variety = fewer duplicates.
-# Target markets: Germany, Netherlands, Sweden, Finland, Spain, Denmark, Switzerland —
+# Target markets: Germany, Netherlands, Sweden, Finland, Spain, Denmark, Switzerland,
+# France, Czechia, Australia —
 # country names + cities + local-language words, so results are already mostly local.
 # Germany / Switzerland (German)
 UGC Deutschland
@@ -35,3 +36,18 @@ UGC Danmark
 UGC indholdsskaber
 UGC portfølge
 UGC København
+# France
+UGC France
+créatrice de contenu UGC
+UGC Paris
+UGC Lyon
+# Czechia
+UGC Česko
+UGC tvůrkyně
+UGC Praha
+UGC Brno
+# Australia
+UGC Australia
+UGC creator Sydney
+UGC creator Melbourne
+UGC Brisbane

@@ -71,7 +71,7 @@ def load_config() -> Config:
         gender_filter=_env("GENDER_FILTER", "off").lower(),
         # on = drop accounts clearly outside the target countries/languages (see core/locale.py)
         locale_filter=_env("LOCALE_FILTER", "on").lower() != "off",
-        target_countries=[c.upper() for c in _csv("TARGET_COUNTRIES", "DE,NL,SE,FI,ES,DK,CH")],
+        target_countries=[c.upper() for c in _csv("TARGET_COUNTRIES", "DE,NL,SE,FI,ES,DK,CH,FR,CZ,AU")],
         queries_file=Path(_env("QUERIES_FILE", "config/search_queries.txt")),
         queries_per_run=int(_env("QUERIES_PER_RUN", "6")),
         platforms=platforms,

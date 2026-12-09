@@ -1,7 +1,7 @@
 """Bio language detection with `lingua` (offline, Apache-2.0, accurate on short text).
 
-Near neighbours (Norwegian, French, Italian…) are included on purpose: without them a
-Norwegian bio would be forced into "Danish" and a Portuguese one into "Spanish".
+Near neighbours (Norwegian, Italian, Slovak…) are included on purpose: without them a
+Norwegian bio would be forced into "Danish" and a Portuguese one into "Spanish", a Slovak one into "Czech".
 """
 
 from functools import lru_cache
@@ -9,7 +9,7 @@ from functools import lru_cache
 _CODES = {
     "ENGLISH": "en", "GERMAN": "de", "DUTCH": "nl", "SWEDISH": "sv", "FINNISH": "fi", "SPANISH": "es",
     "DANISH": "da", "BOKMAL": "nb", "NYNORSK": "nb", "FRENCH": "fr", "ITALIAN": "it", "PORTUGUESE": "pt",
-    "POLISH": "pl",
+    "POLISH": "pl", "CZECH": "cs", "SLOVAK": "sk",
 }
 
 

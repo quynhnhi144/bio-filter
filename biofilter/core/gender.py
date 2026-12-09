@@ -24,20 +24,26 @@ _PRONOUNS = [
     (re.compile(r"\bhe\s*[/|]\s*him\b|\(he\)", re.I), -3, "he/him"),
 ]
 _WORDS = [
-    # English + the target markets' languages (DE, NL, SV, FI, ES, DA)
+    # English + the target markets' languages (DE, NL, SV, FI, ES, DA, FR, CS)
     (re.compile(r"\b(mom|mum|mama|mamma|momma|mommy|mother|wife|wifey|girl|girlie|woman|women|lady|"
                 r"queen|sister|bride|fiancée|mompreneur|momfluencer|"
                 r"mutter|frau|mädchen|moeder|vrouw|meisje|mor|fru|kvinna|tjej|flicka|kvinde|pige|hustru|"
-                r"äiti|nainen|tyttö|vaimo|madre|mamá|mujer|chica|esposa|maman|femme)\b", re.I), 2, None),
+                r"äiti|nainen|tyttö|vaimo|madre|mamá|mujer|chica|esposa|maman|femme|fille|"
+                r"máma|maminka|žena|holka|dívka|manželka)\b", re.I), 2, None),
     # Not "far" (Danish father = English "so far"), "men" ("for women & men"), "kone" (Finnish: machine).
     (re.compile(r"\b(dad|daddy|father|husband|hubby|guy|dude|man|boyfriend|"
-                r"vater|papa|ehemann|vader|pappa|isä|mies|padre|papá|marido|esposo|hombre|homme)\b",
+                r"vater|papa|ehemann|vader|pappa|isä|mies|padre|papá|marido|esposo|hombre|homme|"
+                r"táta|tatínek|otec|manžel|muž)\b",
                 re.I), -2, None),
     # Feminine job titles: German -in, Spanish -a ("Content Creatorin", "creadora de contenido")
     (re.compile(r"\b(creatorin|influencerin|bloggerin|fotografin|designerin|unternehmerin|gründerin|"
                 r"texterin|expertin|trainerin|creadora|emprendedora|fotógrafa|diseñadora|"
-                r"influenciadora|maquilladora)\b", re.I), 2, None),
-    (re.compile(r"\b(creador|emprendedor|fotógrafo|diseñador|influenciador)\b", re.I), -2, None),
+                r"influenciadora|maquilladora|créatrice|entrepreneuse|"
+                r"tvůrkyně|influencerka|blogerka|podnikatelka|fotografka)\b", re.I), 2, None),
+    # Masculine forms only where the language has a separate feminine one (not English
+    # "influencer"/"entrepreneur", French "photographe", which are both).
+    (re.compile(r"\b(creador|emprendedor|fotógrafo|diseñador|influenciador|créateur|podnikatel|bloger)\b",
+                re.I), -2, None),
 ]
 _EMOJI = [
     (re.compile("👩|🙋‍♀️|💁‍♀️|🤰|👸|🧕|🙆‍♀️|🤷‍♀️|💆‍♀️|👰"), 2, "emoji nữ"),
