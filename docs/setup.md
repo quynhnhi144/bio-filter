@@ -163,7 +163,10 @@ Repo → **Settings → Secrets and variables → Actions**.
 | `IG_GRAPH_TOKEN` | (bước 5), tuỳ chọn |
 | `IG_USER_ID` | (bước 5), tuỳ chọn |
 
-**Tab Variables** (tuỳ chọn; không đặt thì dùng giá trị mặc định):
+**Tab Variables** (tuỳ chọn; không đặt thì dùng giá trị mặc định). Khi Sheet đã có tab **Settings**,
+các ô trong tab đó được ưu tiên cho `MATCH_KEYWORDS`, `GENDER_FILTER`, `LOCALE_FILTER`,
+`TARGET_COUNTRIES` (cột Enabled), `QUERIES_PER_RUN` (Keywords per run) và `PLATFORMS`; Variables
+chỉ còn cần cho trần chi phí/lượt và cấu hình actor:
 
 | Tên | Mặc định | Ý nghĩa |
 |---|---|---|
@@ -177,13 +180,13 @@ Repo → **Settings → Secrets and variables → Actions**.
 | `BRAVE_MONTHLY_CAP` | `900` | Trần lượt Brave mỗi tháng |
 | `SEARLO_PAGES` / `BRAVE_PAGES` | `1` | Số trang kết quả mỗi từ khoá (Searlo 10 kết quả/trang, Brave 20). Tăng thì tốn lượt gấp bội |
 | `APIFY_CYCLE_CAP_USD` | `4.5` | Trần chi Apify cho cả chu kỳ |
-| `APIFY_QUERIES_PER_RUN` | `2` | Số từ khoá chạy qua Apify mỗi lần |
+| `APIFY_QUERIES_PER_RUN` | `0` | Số từ khoá Apify tự tìm mỗi lần (đắt hơn ~2,5 lần; `0` = chỉ dùng khi Searlo/Brave hết lượt) |
 | `APIFY_IG_ACTOR` / `APIFY_IG_INPUT` / `APIFY_IG_PRICE_PER_1000` | xem `.env.example` | Cấu hình actor IG (bước 4) |
 | `APIFY_TIKTOK_ACTOR` / `APIFY_TIKTOK_INPUT` / `APIFY_TIKTOK_PRICE_PER_1000` | xem `.env.example` | Cấu hình actor TikTok |
 | `TIMEZONE` | `Asia/Ho_Chi_Minh` | Múi giờ dùng để đặt tên tab theo ngày |
 
-Danh sách **từ khoá tìm kiếm** nằm ở `config/search_queries.txt`. Sửa trực tiếp trên GitHub rồi
-commit là xong.
+**Từ khoá tìm kiếm** lấy từ cột Search keywords của các nước đang bật trong tab Settings; nếu tab
+không có từ khoá nào thì dùng `config/search_queries.txt`.
 
 ---
 

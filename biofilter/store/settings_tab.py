@@ -14,7 +14,17 @@ from functools import lru_cache
 from pathlib import Path
 
 SETTINGS_TAB = "Settings"
-CATALOG = Path(__file__).resolve().parents[2] / "config" / "countries.csv"
+def _catalog_path() -> Path:
+    """config/countries.csv: from the working directory (GitHub Actions runs in the repo and
+    installs the package non-editable, so __file__ is in site-packages), else next to the code."""
+    for path in (Path.cwd() / "config" / "countries.csv",
+                 Path(__file__).resolve().parents[2] / "config" / "countries.csv"):
+        if path.is_file():
+            return path
+    raise FileNotFoundError("config/countries.csv not found: run from the repository folder")
+
+
+CATALOG = _catalog_path()
 
 TITLE = "Bio Filter Settings"
 HOW_TO = ("Tick Enabled to target a country. Every cell can be edited (comma-separated lists). "
