@@ -9,10 +9,10 @@ from datetime import date, datetime
 import gspread
 
 from biofilter.core.links import INSTAGRAM
-from biofilter.core.locale import TARGET_COUNTRIES
 from biofilter.core.queries import QueryStats
 from biofilter.models import Profile
 from biofilter.store import day_tab_name
+from biofilter.store.settings_tab import SETTINGS_TAB, country_name, write_settings_tab
 
 # Everything written to the Sheet is English (user rule). Columns as kept in the 03-12-2026 tab.
 DAY_HEADER = ["Account Name", "Username", "Platform", "Link Account", "Bio", "Search Keyword",
@@ -21,6 +21,7 @@ DAY_HEADER = ["Account Name", "Username", "Platform", "Link Account", "Bio", "Se
 STATUS_VALUES = ["New", "Discussing", "Approved"]   # Discussing: in talks with the account
 LINK_COL = "Link Account"   # one per row, never empty: used to count filled rows
 APPROVED_TAB = "Approved UGC Users"
+PINNED_TABS = (APPROVED_TAB, "Settings")   # always the first tabs, in this order
 # Status colours (background, text): light red / blue / green, readable in the dropdown chip.
 STATUS_COLORS = {"New": ("#F4CCCC", "#990000"), "Discussing": ("#CFE2F3", "#1155CC"),
                  "Approved": ("#D9EAD3", "#274E13")}
@@ -49,7 +50,7 @@ ISO = "%Y-%m-%d"
 
 
 def day_row(p: Profile, fields: list[str]) -> list[str]:
-    country = TARGET_COUNTRIES[p.country][0] if p.country in TARGET_COUNTRIES else p.country
+    country = country_name(p.country)
     return [p.name or NA, p.username, PLATFORM_LABELS.get(p.platform, p.platform), p.url, p.bio or NA,
             p.query, GENDER_LABELS.get(p.gender, GENDER_LABELS["unknown"]), p.email or NA, p.bio_link or NA, country or NA,
             STATUS_VALUES[0]]
@@ -93,6 +94,15 @@ class SheetStore:
                 ws.hide()
             return ws
 
+    def settings_grid(self, default_enabled: list[str]) -> list[list[str]]:
+        """The Settings tab as strings; created with the catalog the first time."""
+        try:
+            ws = self.book.worksheet(SETTINGS_TAB)
+        except gspread.WorksheetNotFound:
+            write_settings_tab(self.book, default_enabled)
+            ws = self.book.worksheet(SETTINGS_TAB)
+        return ws.get_all_values()
+
     def load_seen(self) -> set[str]:
         return set(self._tab("_seen", SEEN_HEADER, hidden=True).col_values(1)[1:])
 
@@ -115,8 +125,10 @@ class SheetStore:
     def write_day(self, day: date, results: list[tuple[Profile, list[str]]]) -> str:
         # Newest day first; a second run on the same day appends to that day's tab.
         tab = day_tab_name(day)
-        first = self.book.worksheets()[0].title if self.book.worksheets() else ""
-        ws = self._tab(tab, DAY_HEADER, index=1 if first == APPROVED_TAB else 0)  # Approved tab stays first
+        # Pinned tabs (Approved, Settings) stay in front; the newest day goes right after them.
+        titles = [w.title for w in self.book.worksheets()]
+        pinned = next((i for i, t in enumerate(titles) if t not in PINNED_TABS), len(titles))
+        ws = self._tab(tab, DAY_HEADER, index=pinned)
         header = self.ensure_columns(ws)
         if results:
             ws.append_rows([row_for(header, p, fields) for p, fields in results],

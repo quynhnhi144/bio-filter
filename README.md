@@ -7,6 +7,7 @@ không bao giờ lặp lại account đã có.
 
 Cột trong Sheet: Account Name · Username · Platform · Link Account · Bio · Search Keyword · Gender ·
 Email · Portfolio (link on Bio) · Country · Status. Ô không có dữ liệu ghi `NA`.
+Chọn nước, ngôn ngữ, từ khoá ngay trong tab **Settings** của Sheet (tick là xong, [chi tiết](docs/share.md#tab-settings-chọn-nước-ngôn-ngữ-từ-khoá-không-cần-code)).
 **Mọi nội dung tool ghi vào Sheet đều bằng tiếng Anh** (tên cột, Gender: Female / Male / Unknown,
 Country, Status, tab ẩn).
 Đổi Status sang **Approved** → account được chép sang tab **Approved UGC Users** ([chi tiết](docs/share.md#duyệt-account-cột-status-và-tab-approved-ugc-users)).

@@ -25,6 +25,8 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["pytest>=8.0"]
+# only to rebuild config/countries.csv (tools/build_country_catalog.py)
+catalog = ["babel>=2.14", "phonenumbers>=8.13"]
 
 [tool.pytest.ini_options]
 pythonpath = ["."]

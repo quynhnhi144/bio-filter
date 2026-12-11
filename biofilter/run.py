@@ -15,7 +15,7 @@ from collections import Counter
 
 from biofilter.core.contact import clean_link, extract_email, extract_link
 from biofilter.core.gender import FEMALE, MALE, guess_gender, keep
-from biofilter.core.locale import TARGET_COUNTRIES, guess_locale
+from biofilter.core.locale import LocaleRules, default_rules, guess_locale
 from biofilter.core.links import INSTAGRAM
 from biofilter.core.match import matched_fields
 from biofilter.core.queries import load_queries, pick_queries, record_run
@@ -47,9 +47,11 @@ def execute(*, store, match_keywords, all_queries, queries_per_run, search_sourc
             gender_mode: str = "off", name_gender=None,
             locale_filter: bool = False, target_countries: list[str] | None = None,
             detect_language=None, apify_enricher: ApifyEnricher | None = None,
-            apify_search_always: bool = False) -> RunSummary:
+            apify_search_always: bool = False, locale_rules: LocaleRules | None = None,
+            warnings: list[str] | None = None) -> RunSummary:
     today = now.date()
     notes: list[str] = []
+    warnings = list(warnings or [])
     seen = store.load_seen()
     stats = store.load_stats()
     queries = pick_queries(all_queries, stats, today, queries_per_run)
@@ -121,7 +123,6 @@ def execute(*, store, match_keywords, all_queries, queries_per_run, search_sourc
     fresh = [p for url, p in candidates.items() if url not in seen]
 
     enriched = 0
-    warnings: list[str] = []
     if graph and (check := getattr(graph, "check", None)):
         usable, found = check(now)
         warnings += found
@@ -162,7 +163,7 @@ def execute(*, store, match_keywords, all_queries, queries_per_run, search_sourc
         p.bio_link = clean_link(p.bio_link or extract_link(p.bio))
         if not (f := matched_fields(p, match_keywords)):
             continue
-        loc = guess_locale(p, detect_language, target_countries)
+        loc = guess_locale(p, detect_language, target_countries, locale_rules)
         p.country, p.language, p.locale_reasons = loc.country, loc.language, ", ".join(loc.reasons)
         if locale_filter and loc.target is False:
             dropped_locale += 1
@@ -212,8 +213,8 @@ def report(summary: RunSummary, sheet_url: str) -> str:
                   f"chưa rõ {len(summary.matched) - genders[FEMALE] - genders[MALE]}"
     if summary.gender_mode != "off":
         gender_line += f" · bỏ {summary.dropped_male} account đoán là nam"
-    countries = Counter(TARGET_COUNTRIES[p.country][0] if p.country in TARGET_COUNTRIES else "NA"
-                        for p, _ in summary.matched)
+    from biofilter.store.settings_tab import country_name
+    countries = Counter(country_name(p.country) or "NA" for p, _ in summary.matched)
     lines[-3:-3] = [
         gender_line,
         f"- Quốc gia: {', '.join(f'{k} {v}' for k, v in countries.most_common()) or '-'}"
@@ -231,16 +232,41 @@ def report(summary: RunSummary, sheet_url: str) -> str:
     return "\n".join(lines)
 
 
-def build(cfg):
-    """Wire real adapters from config. Imported lazily so --dry-run needs none of them."""
-    from biofilter.sources.apify import ApifyClient, actor_from_env
-    from biofilter.sources.brave import BraveSearch
-    from biofilter.sources.searlo import SearloSearch
+def open_store(cfg):
     from biofilter.store.sheets import SheetStore
 
     if not cfg.sheet_id or not cfg.service_account_info:
         sys.exit("Thiếu SHEET_ID hoặc service account Google — xem docs/setup.md, bước 2.")
-    store = SheetStore(cfg.service_account_info, cfg.sheet_id)
+    return SheetStore(cfg.service_account_info, cfg.sheet_id)
+
+
+def apply_settings(cfg, store, file_queries: list[str]):
+    """Settings tab → (cfg with the user's choices, locale rules, search queries, warnings)."""
+    from dataclasses import replace
+
+    from biofilter.core.settings import parse_settings
+    from biofilter.enrich.language import parse_language
+
+    grid = store.settings_grid(cfg.target_countries)
+    if not grid:
+        return cfg, default_rules(tuple(cfg.target_countries)), file_queries, []
+    s = parse_settings(grid, parse_language, match_keywords=cfg.match_keywords, platforms=cfg.platforms,
+                       queries_per_run=cfg.queries_per_run, gender_filter=cfg.gender_filter,
+                       locale_filter=cfg.locale_filter)
+    cfg = replace(cfg, match_keywords=s.match_keywords, platforms=s.platforms,
+                  queries_per_run=s.queries_per_run, gender_filter=s.gender_filter,
+                  locale_filter=s.locale_filter, target_countries=s.enabled or cfg.target_countries)
+    rules = LocaleRules(s.catalog, s.enabled) if s.enabled else default_rules(tuple(cfg.target_countries))
+    return cfg, rules, s.queries or file_queries, s.warnings
+
+
+def build(cfg, store=None):
+    """Wire real adapters from config. Imported lazily so --dry-run needs none of them."""
+    from biofilter.sources.apify import ApifyClient, actor_from_env
+    from biofilter.sources.brave import BraveSearch
+    from biofilter.sources.searlo import SearloSearch
+
+    store = store or open_store(cfg)
 
     sources = []
     if cfg.searlo_api_key:
@@ -277,17 +303,25 @@ def main(argv: list[str] | None = None) -> None:
     args = parser.parse_args(argv)
 
     cfg = load_config()
-    all_queries = load_queries(cfg.queries_file.read_text(encoding="utf-8"))
+    file_queries = load_queries(cfg.queries_file.read_text(encoding="utf-8"))
 
     if args.dry_run:
         from biofilter.sources.fake import FakeSource
         from biofilter.store import MemoryStore
-        store, sources, apify, graph, enricher = MemoryStore(), [FakeSource()], None, None, None
+        store = MemoryStore()
     else:
-        store, sources, apify, graph, enricher = build(cfg)
+        store = open_store(cfg)
+    # The Settings tab decides countries, languages, keywords and filters (before the
+    # sources are built: it also picks the platforms).
+    cfg, rules, all_queries, settings_warnings = apply_settings(cfg, store, file_queries)
+    if args.dry_run:
+        sources, apify, graph, enricher = [FakeSource()], None, None, None
+    else:
+        store, sources, apify, graph, enricher = build(cfg, store)
 
-    from biofilter.enrich.language import detect_language
+    from biofilter.enrich.language import language_detector
     from biofilter.enrich.names import name_gender
+    detect_language = language_detector(frozenset(rules.wanted_langs))
 
     summary = execute(
         store=store, match_keywords=cfg.match_keywords, all_queries=all_queries,
@@ -297,6 +331,7 @@ def main(argv: list[str] | None = None) -> None:
         locale_filter=cfg.locale_filter, target_countries=cfg.target_countries,
         detect_language=detect_language, apify_enricher=enricher,
         apify_search_always=cfg.apify_queries_per_run > 0,
+        locale_rules=rules, warnings=settings_warnings,
     )
     text = report(summary, store.url())
     print(text)

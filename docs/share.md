@@ -78,6 +78,19 @@ Mở link trên trình duyệt ẩn danh:
 - Cập nhật code: dán `Code.gs` mới vào Apps Script rồi **Lưu** là đủ. Phần duyệt và menu dùng ngay
   bản đã lưu, **không cần triển khai lại** (chỉ trigger link mới cần triển khai lại khi đổi `doGet`).
 
+## Tab Settings: chọn nước, ngôn ngữ, từ khoá (không cần code)
+Tab **Settings** quyết định tool tìm gì, giữ ai. Sửa xong là có hiệu lực từ lần chạy sau.
+- **Chọn nước:** tick ô **Enabled**. Dòng được tick chuyển xanh lá. Tool tự dùng ngôn ngữ, tên nước,
+  thành phố, đầu số, tên miền và **Search keywords** của nước đó.
+- **Sửa danh mục:** mọi ô sửa được, danh sách cách nhau bằng dấu phẩy. Ví dụ thêm "Bergamo" vào Cities
+  của Italy, hay thêm từ khoá "UGC creator Milano".
+- **Cài đặt chung** (ô vàng phía trên): Match keywords, Platforms, Keywords per run (1–10),
+  Gender filter, Locale filter.
+- Điền sai (ngôn ngữ không có, Code trống…) → tool bỏ qua ô đó, dùng mặc định và báo ⚠️ trong báo cáo.
+- Không có ở đây: token, trần chi phí Apify/Searlo. Tab Settings không thể làm tool tốn hơn.
+- Người có quyền **Editor** sửa được tab này (và cũng đọc được GitHub token trong Apps Script, xem
+  bước 4).
+
 ## Chỉnh sửa Sheet: được và không được
 Tool và Apps Script tìm cột **theo tên**, không theo vị trí.
 
@@ -85,7 +98,7 @@ Tool và Apps Script tìm cột **theo tên**, không theo vị trí.
 |---|---|
 | Kéo đổi thứ tự cột, thêm cột riêng (Notes, Giá…) ở bất kỳ đâu | **Đổi tên** các cột tool tạo (Status, Link Account, Email…) |
 | Sửa nội dung ô, đổi Status, xoá dòng | **Đổi tên tab ngày** (`dd-mm-yyyy`) |
-| Tô màu, đổi cỡ chữ, độ rộng cột, bộ lọc, sắp xếp | Sửa hoặc xoá các **tab ẩn** `_seen`, `_keywords`, `_usage`, `_quota` |
+| Tô màu, đổi cỡ chữ, độ rộng cột, bộ lọc, sắp xếp | Sửa hoặc xoá các **tab ẩn** `_seen`, `_keywords`, `_usage`, `_quota` · đổi tên tab **Settings** hay các tiêu đề cột của nó |
 | Đổi thứ tự tab | |
 
 - Lỡ xoá hay đổi tên một cột của tool: lần chạy sau tool **thêm lại cột đó ở cuối** (trống cho

@@ -31,6 +31,9 @@ class MemoryStore:
         self.usage: list[dict] = []
         self.quota: dict[tuple[str, str], int] = {}
 
+    def settings_grid(self, default_enabled: list[str]) -> None:
+        return None   # no Settings tab: built-in defaults
+
     def load_seen(self) -> set[str]:
         return set(self.seen)
 

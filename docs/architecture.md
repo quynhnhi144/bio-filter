@@ -29,10 +29,26 @@ config/search_queries.txt
               _quota: số lượt đã dùng theo (tháng, search engine)
 ```
 
+## Tab Settings (`core/settings.py`, `store/settings_tab.py`)
+Mỗi lần chạy, tool đọc tab **Settings** của Sheet: nước nào được tick (Enabled), ngôn ngữ, tên nước,
+thành phố, đầu số, tên miền, từ khoá tìm kiếm của từng nước, và 5 cài đặt chung (Match keywords,
+Platforms, Keywords per run 1–10, Gender filter, Locale filter). Ô sai → bỏ qua, dùng mặc định và
+cảnh báo ⚠️ trong báo cáo. Không có tab Settings → tool tự tạo. Token và trần chi phí **không**
+nằm ở đây (GitHub Secrets).
+
+Danh mục 245 nước (`config/countries.csv`) sinh bằng `tools/build_country_catalog.py` từ Unicode CLDR
+(`babel`: tên nước các thứ tiếng, ngôn ngữ chính thức), `phonenumbers` (đầu số) và GeoNames
+cities15000 + tên địa phương (CC BY 4.0). Tên trùng từ tiếng Anh thông dụng ("Nice", "Male") bị loại.
+10 nước gốc giữ từ vựng viết tay trong `core/locale.py`.
+
 ## Quốc gia & ngôn ngữ (`core/locale.py`)
-Nước mục tiêu: Đức, Hà Lan, Thuỵ Điển, Phần Lan, Tây Ban Nha, Đan Mạch, Thuỵ Sĩ, Pháp, Séc, Úc
-(`TARGET_COUNTRIES`). Úc không có ngôn ngữ mục tiêu (tiếng Anh ai cũng dùng): account Úc được nhận
-qua cờ 🇦🇺, tên nước, thành phố, số +61, tên miền .au.
+`LocaleRules` dựng từ danh mục: nước được tick là **mục tiêu**, mọi nước còn lại là "nước khác".
+Nước chỉ nói tiếng Anh (Úc, Anh…) không có ngôn ngữ mục tiêu: nhận qua cờ, tên nước, thành phố,
+đầu số, tên miền.
+
+**Chỉ bỏ account khi có bằng chứng mạnh**: cờ, đầu số, tên miền quốc gia thật, hoặc vài từ được chọn
+tay (London, USA…). Tên nước/thành phố trong danh mục chỉ dùng để **giữ**. Đuôi tên miền của dịch vụ
+link-in-bio (linktr.ee, beacons.ai, hoo.be, bit.ly…) không tính.
 
 | Dấu hiệu quốc gia | Ví dụ |
 |---|---|

@@ -9,7 +9,7 @@ from functools import lru_cache
 from biofilter.core.gender import FEMALE, MALE
 
 _COUNTRIES = {"DE": "germany", "NL": "the_netherlands", "SE": "sweden", "FI": "finland",
-              "ES": "spain", "DK": "denmark", "CH": "swiss", "NO": "norway", "UK": "great_britain",
+              "ES": "spain", "DK": "denmark", "CH": "swiss", "NO": "norway", "GB": "great_britain",
               "US": "usa", "FR": "france", "IT": "italy", "AT": "austria", "BE": "belgium",
               "CZ": "czech_republic", "AU": "great_britain"}
 
