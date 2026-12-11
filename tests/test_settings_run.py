@@ -165,3 +165,14 @@ def test_no_settings_tab_uses_defaults():
         target_countries = ["DE", "NL"]
     cfg, r, queries, warnings = apply_settings(C(), MemoryStore(), ["file query"])
     assert queries == ["file query"] and r.target_codes == ["DE", "NL"] and warnings == []
+
+
+def test_gender_uses_the_enabled_countrys_language():
+    from biofilter.enrich.names import name_gender
+    r = rules(["IT"])
+    p = Profile(INSTAGRAM, "studio.luce", "Studio Luce", "Creatrice di contenuti UGC per brand di moda")
+    s = execute(store=MemoryStore(), match_keywords=["UGC"], all_queries=["q"], queries_per_run=1,
+                search_sources=[FakeSource([p])], apify=None, graph=None, now=datetime(2026, 12, 11, 9),
+                locale_filter=True, name_gender=name_gender,
+                detect_language=language_detector(frozenset(r.wanted_langs)), locale_rules=r)
+    assert s.matched[0][0].gender == "female" and "creatrice" in s.matched[0][0].gender_reasons

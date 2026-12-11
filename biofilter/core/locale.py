@@ -177,6 +177,7 @@ class LocaleRules:
     def __init__(self, catalog: list[CountrySpec], enabled: list[str]):
         enabled_set = set(enabled)
         self.names = {s.code: s.name for s in catalog}
+        self.languages = {s.code: s.languages for s in catalog}   # also for gendered words
         self.targets = [s for s in catalog if s.code in enabled_set]
         self.target_codes = [s.code for s in self.targets]
         # English can't mark a country: everyone writes it.

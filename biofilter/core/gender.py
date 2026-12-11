@@ -5,12 +5,19 @@ A GUESS, never a fact, so it is conservative and shows its reasons:
     first name in the name dictionary ±1
   - FEMALE at score ≥ 1; MALE only at ≤ −2, so a first name alone (Alex, Sam, Lars)
     can never get an account dropped — it stays UNKNOWN and is kept
+  - English + the first markets' words always count; other languages' words
+    (gender_lexicon.py) and gendered surnames (-ová, -ska, -ova, -dóttir) only when the bio
+    is in that language or the account's country speaks it
 The name dictionary is injected (`name_gender`) so this module stays pure.
 """
 
 import re
-from collections.abc import Callable
+import unicodedata
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
+from functools import lru_cache
+
+from biofilter.core.gender_lexicon import LEXICON, SUBSTRING, SURNAMES
 
 FEMALE, MALE, UNKNOWN = "female", "male", "unknown"
 
@@ -65,6 +72,43 @@ class GenderGuess:
     reasons: list[str]
 
 
+# Word boundary that also treats combining marks (Devanagari, Arabic, Hebrew vowel signs…)
+# as part of a word, which plain \b does not.
+_WORDCHAR = r"[\w\u0300-\u036f\u0591-\u05c7\u0610-\u061a\u064b-\u065f\u0900-\u0dff\u10a0-\u10ff]"
+
+
+@lru_cache(maxsize=128)
+def _lexicon(lang: str) -> tuple[tuple[re.Pattern, int], ...]:
+    female, male = LEXICON.get(lang, ((), ()))
+    out = []
+    for words, points in ((female, 2), (male, -2)):
+        if not words:
+            continue
+        alt = "|".join(re.escape(w) for w in sorted(words, key=len, reverse=True))
+        if lang in SUBSTRING:
+            out.append((re.compile(f"({alt})"), points))
+        else:
+            out.append((re.compile(f"(?<!{_WORDCHAR})({alt})(?!{_WORDCHAR})", re.I), points))
+    return tuple(out)
+
+
+def _surname(profile, languages: Iterable[str]) -> tuple[int, str]:
+    """Last word of a 2+ word display name with a gendered ending: +2 female, −1 male."""
+    words = [w for w in re.split(r"[\W\d_]+", plain(profile.name)) if w]
+    if len(words) < 2 or len(words[-1]) < 5:
+        return 0, ""
+    last = words[-1]
+    for lang in languages:
+        if lang not in SURNAMES:
+            continue
+        female, male = SURNAMES[lang]
+        if re.search(f"{female}$", last, re.I):
+            return 2, f"họ {last}"
+        if male and re.search(f"{male}$", last, re.I):
+            return -1, f"họ {last} (nam)"
+    return 0, ""
+
+
 # Username glue around a name: "ugcbychrissy", "ugcwithkaytelynn", "anna.ugc.beauty"
 _UGC_AFFIX = re.compile(r"^(ugc)?(with|by)?|(ugc\w*|creates?|creator|creative)$")
 
@@ -74,11 +118,16 @@ def first_name(profile) -> str:
     return next(iter(name_candidates(profile)), "")
 
 
+def plain(text: str) -> str:
+    """Fancy Unicode fonts → plain letters: "𝑳𝒐𝒓𝒆𝒏𝒂" → "Lorena" (accents are kept)."""
+    return unicodedata.normalize("NFKC", text or "")
+
+
 def name_candidates(profile) -> list[str]:
     """Tokens that may be a first name, best first: display-name words, then username
     parts with the "ugc/with/by" glue stripped."""
     out: list[str] = []
-    for text, splitter in ((profile.name, r"[^A-Za-zÀ-ÿ]+"), (profile.username, r"[._\-\d]+")):
+    for text, splitter in ((plain(profile.name), r"[\W\d_]+"), (profile.username, r"[._\-\d]+")):
         for token in re.split(splitter, text or ""):
             t = token.strip().lower()
             if text is profile.username:
@@ -106,9 +155,11 @@ def _lookup_name(profile, name_gender, country: str = "") -> tuple[str, str | No
 
 
 def guess_gender(profile, name_gender: Callable[..., str | None] | None = None,
-                 country: str = "") -> GenderGuess:
-    """`country`: the guessed country code, so names are read the local way."""
-    text = f"{profile.name}\n{profile.bio}"
+                 country: str = "", languages: Iterable[str] = ()) -> GenderGuess:
+    """`country`: the guessed country code, so names are read the local way.
+    `languages`: the bio's language and the country's languages, whose words then count."""
+    languages = [lang for lang in dict.fromkeys(languages) if lang]
+    text = plain(f"{profile.name}\n{profile.bio}")
     score, reasons = 0, []
 
     def add(points: int, reason: str) -> None:
@@ -123,6 +174,14 @@ def guess_gender(profile, name_gender: Callable[..., str | None] | None = None,
     for pattern, points, _ in _WORDS:
         if m := pattern.search(text):
             add(points, m.group(0).lower())
+    for lang in languages:
+        for pattern, points in _lexicon(lang):
+            if m := pattern.search(text):
+                add(points, m.group(0).lower())
+    if languages:
+        points, reason = _surname(profile, languages)
+        if points:
+            add(points, reason)
     for pattern, points, label in _EMOJI:
         if pattern.search(text):
             add(points, label)

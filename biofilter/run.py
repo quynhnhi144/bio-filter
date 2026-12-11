@@ -15,7 +15,7 @@ from collections import Counter
 
 from biofilter.core.contact import clean_link, extract_email, extract_link
 from biofilter.core.gender import FEMALE, MALE, guess_gender, keep
-from biofilter.core.locale import LocaleRules, default_rules, guess_locale
+from biofilter.core.locale import TARGET_COUNTRIES, LocaleRules, default_rules, guess_locale
 from biofilter.core.links import INSTAGRAM
 from biofilter.core.match import matched_fields
 from biofilter.core.queries import load_queries, pick_queries, record_run
@@ -157,18 +157,20 @@ def execute(*, store, match_keywords, all_queries, queries_per_run, search_sourc
         except Exception as e:
             notes.append(f"Apify đọc profile lỗi: {e}")
 
+    rules = locale_rules or default_rules(tuple(target_countries or TARGET_COUNTRIES))
     matched, dropped_male, dropped_locale = [], 0, 0
     for p in fresh:
         p.email = p.email or extract_email(p.name, p.bio)
         p.bio_link = clean_link(p.bio_link or extract_link(p.bio))
         if not (f := matched_fields(p, match_keywords)):
             continue
-        loc = guess_locale(p, detect_language, target_countries, locale_rules)
+        loc = guess_locale(p, detect_language, target_countries, rules)
         p.country, p.language, p.locale_reasons = loc.country, loc.language, ", ".join(loc.reasons)
         if locale_filter and loc.target is False:
             dropped_locale += 1
             continue
-        guess = guess_gender(p, name_gender, loc.country)
+        langs = [loc.language, *rules.languages.get(loc.country, ())]
+        guess = guess_gender(p, name_gender, loc.country, langs)
         p.gender, p.gender_reasons = guess.label, ", ".join(guess.reasons)
         if not keep(guess, gender_mode):
             dropped_male += guess.label == MALE

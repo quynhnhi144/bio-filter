@@ -1,5 +1,6 @@
 """Does an account carry the keyword? Checked in the four fields from the brief."""
 
+import unicodedata
 from collections.abc import Iterable
 
 # Order matters only for how the "Khớp ở" column reads.
@@ -16,7 +17,8 @@ def matched_fields(profile, keywords: Iterable[str]) -> list[str]:
     needles = [k.strip().casefold() for k in keywords if k.strip()]
     hits = []
     for field in FIELDS:
-        value = (getattr(profile, field, "") or "").casefold()
+        # NFKC: fancy fonts count too ("𝐔𝐆𝐂 Creator" is "UGC Creator")
+        value = unicodedata.normalize("NFKC", getattr(profile, field, "") or "").casefold()
         if value and any(n in value for n in needles):
             hits.append(field)
     return hits

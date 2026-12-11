@@ -74,8 +74,7 @@ email (kể cả dạng `anna [at] gmail [dot] com`), link `https://…`, `www.�
 `linktr.ee/anna`. Không có thì ghi **NA**.
 
 ## Ước đoán giới tính (`core/gender.py`)
-Profile không có trường giới tính, nên tool **đoán** từ tên, bio và username rồi ghi lý do vào cột
-"Căn cứ". Mỗi dấu hiệu được cộng điểm:
+Profile không có trường giới tính, nên tool **đoán** từ tên, bio và username (cột Gender chỉ ghi kết quả, không ghi lý do). Mỗi dấu hiệu được cộng điểm:
 
 | Dấu hiệu | Điểm |
 |---|---|
@@ -83,7 +82,13 @@ Profile không có trường giới tính, nên tool **đoán** từ tên, bio v
 | Từ khoá tiếng Anh + bản địa: mom, wife, Mama, Frau, moeder, mor, äiti, mujer… (+2) · dad, husband, Vater, pappa, isä, padre… (−2) · emoji 👩 / 👨 | ±2 |
 | Username chứa girl, lady, queen, mama… (+1) · guy, dude… (−1) | ±1 |
 | Chức danh dạng nữ/nam: Creatorin, Influencerin (Đức) · creadora / creador (Tây Ban Nha) | ±2 |
-| Tên trong từ điển `gender-guesser` (~40.000 tên), **tra theo nước đã đoán** ("Janne" là nam ở Phần Lan, nữ ở Đan Mạch) | ±1 |
+| **Từ vựng ~60 ngôn ngữ khác** (`core/gender_lexicon.py`): mamma/papà (Ý), mãe/pai (Bồ Đào Nha), twórczyni (Ba Lan), мама (Nga), 宝妈 (Trung), ママ (Nhật), 엄마 (Hàn), mẹ bỉm (Việt)… Chỉ tính khi bio viết bằng ngôn ngữ đó **hoặc** nước của account nói ngôn ngữ đó ("kone" là *vợ* ở Na Uy, *máy* ở Phần Lan) | ±2 |
+| **Họ có giới tính**, từ cuối của tên hiển thị ≥ 2 từ, cùng điều kiện ngôn ngữ: -ová (Séc, Slovakia), -ska (Ba Lan), -ova/-eva (Nga, Bulgaria…), -dóttir (Iceland), -ienė/-aitė (Litva), -ou (Hy Lạp) +2 · -ski, -ov, -son −1 | +2 / −1 |
+| Tên trong từ điển `gender-guesser` (~40.000 tên), **tra theo nước đã đoán** (~100 nước; "Janne" là nam ở Phần Lan, nữ ở Đan Mạch) | ±1 |
+
+Chữ trang trí ("𝑳𝒐𝒓𝒆𝒏𝒂", "𝐔𝐆𝐂") được đổi về chữ thường trước khi đoán và khi tìm keyword.
+Không dùng: từ chỉ con cái, bạn trai/bạn gái, từ gọi chồng/vợ kiểu thân mật (老公, 남편), từ quá ngắn
+hoặc trùng nghĩa (أم cũng là "hoặc").
 
 **Female** khi tổng điểm ≥ 1, **Male** khi ≤ −2, còn lại **Unknown** (giá trị ghi trong Sheet luôn bằng tiếng Anh). Mặc định (`GENDER_FILTER=off`) tool
 **giữ cả nam lẫn nữ**, chỉ ghi kết quả vào cột Gender để lọc trong Sheet.
