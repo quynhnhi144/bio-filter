@@ -9,8 +9,9 @@ Actual spend is measured as the usage delta, not estimated.
 """
 
 import json
+import time
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import date, datetime, timedelta, timezone
 
 import requests
 
@@ -95,14 +96,45 @@ class ApifyClient:
         return Usage(used_usd=float(data["current"]["monthlyUsageUsd"]), cycle_end=end.date())
 
     def run_actor(self, actor_id: str, run_input: dict, max_items: int, max_charge_usd: float) -> list[dict]:
-        resp = self.session.post(
-            f"{API_URL}/acts/{actor_id}/run-sync-get-dataset-items",
-            params={"maxItems": max_items, "maxTotalChargeUsd": f"{max_charge_usd:.4f}", "timeout": 280},
-            json=run_input,
-            timeout=300,
-        )
+        started = datetime.now(timezone.utc)
+        try:
+            resp = self.session.post(
+                f"{API_URL}/acts/{actor_id}/run-sync-get-dataset-items",
+                params={"maxItems": max_items, "maxTotalChargeUsd": f"{max_charge_usd:.4f}", "timeout": 280},
+                json=run_input,
+                timeout=300,
+            )
+        except (requests.ConnectionError, requests.Timeout):
+            # The connection dropped but the run usually goes on and is paid for anyway
+            # (17-12-2026: 24 TikTok profiles, $0.072, "connection reset"): take its results.
+            items = self.finished_run_items(actor_id, started)
+            if items is None:
+                raise
+            return items
         resp.raise_for_status()
         return resp.json()
+
+    def finished_run_items(self, actor_id: str, since: datetime, wait_s: float = 300,
+                           poll_s: float = 10) -> list[dict] | None:
+        """Items of this actor's latest run if it started after `since` (ours) and succeeds
+        within `wait_s`; None if there is no such run or it failed."""
+        deadline = time.monotonic() + wait_s
+        while True:
+            try:
+                run = self.session.get(f"{API_URL}/acts/{actor_id}/runs/last", timeout=30).json().get("data") or {}
+            except (requests.RequestException, ValueError):
+                return None
+            started = run.get("startedAt", "")
+            if not started or datetime.fromisoformat(started.replace("Z", "+00:00")) < since - timedelta(seconds=30):
+                return None
+            if run.get("status") == "SUCCEEDED":
+                resp = self.session.get(f"{API_URL}/datasets/{run['defaultDatasetId']}/items",
+                                        params={"clean": 1}, timeout=60)
+                resp.raise_for_status()
+                return resp.json()
+            if run.get("status") not in ("READY", "RUNNING") or time.monotonic() > deadline:
+                return None
+            time.sleep(poll_s)
 
 
 @dataclass

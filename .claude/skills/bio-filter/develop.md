@@ -5,12 +5,13 @@
 ## Bản đồ code
 | Thư mục / file | Vai trò | Quy tắc |
 |---|---|---|
-| `biofilter/core/` | Logic thuần: khớp keyword (`match.py`), nước/ngôn ngữ (`locale.py`: `LocaleRules`, `CountrySpec`), email/link (`contact.py`), giới tính (`gender.py` + `gender_lexicon.py`), đọc tab Settings (`settings.py`), xoay từ khoá, ngân sách | **Không I/O**, không import thư viện mạng; dữ liệu/hàm ngoài được truyền vào (`detect`, `name_gender`, `parse_language`) |
+| `biofilter/core/` | Logic thuần: khớp keyword (`match.py`), nước/ngôn ngữ (`locale.py`: `LocaleRules`, `CountrySpec`), agency (`agency.py`), email/link (`contact.py`), giới tính (`gender.py` + `gender_lexicon.py`), đọc tab Settings (`settings.py`), xoay từ khoá, ngân sách | **Không I/O**, không import thư viện mạng; dữ liệu/hàm ngoài được truyền vào (`detect`, `name_gender`, `parse_language`) |
 | `biofilter/sources/` | Tìm account: `searlo.py`, `brave.py` (`serp.py` dùng chung, trần lượt/tháng), `apify.py` (tìm + đọc profile, guard ngân sách), `fake.py` | Mỗi lệnh gọi trả phí phải có trần |
 | `biofilter/enrich/` | `ig_graph.py` (Graph API + kiểm tra token), `language.py` (lingua, 75 ngôn ngữ), `names.py` (gender-guesser theo nước) | |
 | `biofilter/store/` | `sheets.py` (Google Sheet là database), `settings_tab.py` (tab Settings), `MemoryStore` trong `__init__.py` cho test/dry-run | Cột tìm theo **tên**; nội dung ghi vào Sheet bằng **tiếng Anh** |
 | `biofilter/run.py` | Một lần chạy: Settings → tìm (chuỗi dự phòng) → bỏ trùng `_seen` → đọc profile → lọc → ghi | `execute()` nhận mọi thứ qua tham số để test được |
 | `biofilter/backfill.py` | Điền ô NA cũ | Không đụng Status/ô đã có giá trị |
+| `biofilter/recheck.py` | Chấm lại account một ngày đã bỏ (sau khi sửa cài đặt sai) | Không tìm kiếm, không sửa `_seen` |
 | `apps-script/Code.gs` | Trigger link, menu, duyệt Approved | Người dùng phải dán lại sau khi sửa |
 | `config/countries.csv` | Danh mục 245 nước | Sinh bằng `tools/build_country_catalog.py`, không sửa tay |
 | `.github/workflows/` | `run.yml` (chạy tool, `pip install .` không editable), `tests.yml`, `pages.yml` | |
@@ -51,7 +52,8 @@ họ đã sửa (`write_settings_tab` dựng lại toàn bộ tab).
 `tests/test_sheet_english.py`.
 
 **Thêm cài đặt vào tab Settings:** `GENERAL` trong `store/settings_tab.py` (nhãn, mặc định, danh
-sách chọn, giải thích tiếng Anh) + đọc trong `core/settings.py` (sai → cảnh báo, dùng mặc định) +
+sách chọn, giải thích tiếng Anh; tab cũ được `upgrade_settings_tab` chèn dòng mới; đổi lời giải thích thì
+đưa câu cũ vào `OLD_HELP`) + đọc trong `core/settings.py` (sai → cảnh báo, dùng mặc định) +
 áp dụng trong `run.apply_settings`. Không đưa token hay trần chi phí vào Settings.
 
 **Thêm nguồn tìm kiếm:** lớp có `name`, `search(query) -> list[Profile]`, tuỳ chọn `monthly_cap`,
@@ -66,4 +68,5 @@ sách chọn, giải thích tiếng Anh) + đọc trong `core/settings.py` (sai 
 - Sheets API bỏ qua định dạng/validation bên trong vùng có bộ lọc → `_without_filter`.
 - `pip install .` trên CI: `__file__` nằm trong site-packages → tìm file dữ liệu theo thư mục chạy.
 - Chữ trang trí ("𝐔𝐆𝐂") → chuẩn hoá NFKC trước khi so khớp.
+- Ô Match keywords `UGC;` từng làm cả lần chạy ra 0 account: ô danh sách nhận cả `,` và `;`, bỏ dấu câu thừa.
 - Test của Python trên máy có thể là 3.9 (`python3` hệ thống): luôn dùng `.venv/bin/python`.

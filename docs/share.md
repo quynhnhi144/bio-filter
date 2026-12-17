@@ -85,7 +85,8 @@ Tab **Settings** quyết định tool tìm gì, giữ ai. Sửa xong là có hi�
 - **Sửa danh mục:** mọi ô sửa được, danh sách cách nhau bằng dấu phẩy. Ví dụ thêm "Bergamo" vào Cities
   của Italy, hay thêm từ khoá "UGC creator Milano".
 - **Cài đặt chung** (ô vàng phía trên): Match keywords, Platforms, Keywords per run (1–10),
-  Gender filter, Locale filter.
+  Gender filter (off · not_male · female · not_female · male), Locale filter, Exclude agencies
+  (on = bỏ account của agency/nền tảng creator).
 - Điền sai (ngôn ngữ không có, Code trống…) → tool bỏ qua ô đó, dùng mặc định và báo ⚠️ trong báo cáo.
 - Không có ở đây: token, trần chi phí Apify/Searlo. Tab Settings không thể làm tool tốn hơn.
 - Người có quyền **Editor** sửa được tab này (và cũng đọc được GitHub token trong Apps Script, xem

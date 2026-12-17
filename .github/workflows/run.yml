@@ -41,6 +41,7 @@ jobs:
           MATCH_KEYWORDS: ${{ vars.MATCH_KEYWORDS }}
           GENDER_FILTER: ${{ vars.GENDER_FILTER }}
           LOCALE_FILTER: ${{ vars.LOCALE_FILTER }}
+          EXCLUDE_AGENCIES: ${{ vars.EXCLUDE_AGENCIES }}
           TARGET_COUNTRIES: ${{ vars.TARGET_COUNTRIES }}
           QUERIES_PER_RUN: ${{ vars.QUERIES_PER_RUN }}
           PLATFORMS: ${{ vars.PLATFORMS }}

@@ -1,4 +1,4 @@
-"""One run = find → drop already-seen → enrich → match "UGC" → country/language → gender → write.
+"""One run = find → drop already-seen → enrich → match "UGC" → agency? → country/language → gender → write.
 
     python -m biofilter.run            # real run (needs .env / GitHub secrets)
     python -m biofilter.run --dry-run  # fake data, in-memory store, no keys needed
@@ -13,6 +13,7 @@ from zoneinfo import ZoneInfo
 
 from collections import Counter
 
+from biofilter.core.agency import guess_agency
 from biofilter.core.contact import clean_link, extract_email, extract_link
 from biofilter.core.gender import FEMALE, MALE, guess_gender, keep
 from biofilter.core.locale import TARGET_COUNTRIES, LocaleRules, default_rules, guess_locale
@@ -36,9 +37,10 @@ class RunSummary:
     enriched: int
     notes: list[str] = field(default_factory=list)
     quota: dict[str, tuple[int, int]] = field(default_factory=dict)  # source → (used this month, cap)
-    dropped_male: int = 0
+    dropped_gender: int = 0
     gender_mode: str = "off"
     dropped_locale: int = 0
+    dropped_agencies: list[Profile] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)  # need the owner's attention (shown first)
 
 
@@ -48,7 +50,7 @@ def execute(*, store, match_keywords, all_queries, queries_per_run, search_sourc
             locale_filter: bool = False, target_countries: list[str] | None = None,
             detect_language=None, apify_enricher: ApifyEnricher | None = None,
             apify_search_always: bool = False, locale_rules: LocaleRules | None = None,
-            warnings: list[str] | None = None) -> RunSummary:
+            warnings: list[str] | None = None, exclude_agencies: bool = False) -> RunSummary:
     today = now.date()
     notes: list[str] = []
     warnings = list(warnings or [])
@@ -158,24 +160,10 @@ def execute(*, store, match_keywords, all_queries, queries_per_run, search_sourc
             notes.append(f"Apify đọc profile lỗi: {e}")
 
     rules = locale_rules or default_rules(tuple(target_countries or TARGET_COUNTRIES))
-    matched, dropped_male, dropped_locale = [], 0, 0
-    for p in fresh:
-        p.email = p.email or extract_email(p.name, p.bio)
-        p.bio_link = clean_link(p.bio_link or extract_link(p.bio))
-        if not (f := matched_fields(p, match_keywords)):
-            continue
-        loc = guess_locale(p, detect_language, target_countries, rules)
-        p.country, p.language, p.locale_reasons = loc.country, loc.language, ", ".join(loc.reasons)
-        if locale_filter and loc.target is False:
-            dropped_locale += 1
-            continue
-        langs = [loc.language, *rules.languages.get(loc.country, ())]
-        guess = guess_gender(p, name_gender, loc.country, langs)
-        p.gender, p.gender_reasons = guess.label, ", ".join(guess.reasons)
-        if not keep(guess, gender_mode):
-            dropped_male += guess.label == MALE
-            continue
-        matched.append((p, f))
+    j = judge(fresh, match_keywords=match_keywords, rules=rules, detect_language=detect_language,
+              target_countries=target_countries, locale_filter=locale_filter, gender_mode=gender_mode,
+              name_gender=name_gender, exclude_agencies=exclude_agencies)
+    matched = j.matched
     matched_urls = {p.url for p, _ in matched}
     tab = store.write_day(today, matched)
     # Only remember accounts we actually judged. Written to today's tab, or read from the
@@ -193,7 +181,45 @@ def execute(*, store, match_keywords, all_queries, queries_per_run, search_sourc
                     sum(raw.values()), len(fresh), len(matched), apify_usd)
 
     return RunSummary(today, tab, queries, raw, len(fresh), matched, apify_usd, enriched, notes, quota,
-                      dropped_male, gender_mode, dropped_locale, warnings)
+                      dropped_gender=j.dropped_gender, gender_mode=gender_mode, dropped_locale=j.dropped_locale,
+                      dropped_agencies=j.agencies, warnings=warnings)
+
+
+@dataclass
+class Judged:
+    matched: list[tuple[Profile, list[str]]]
+    dropped_gender: int = 0
+    dropped_locale: int = 0
+    agencies: list[Profile] = field(default_factory=list)
+
+
+def judge(profiles: list[Profile], *, match_keywords, rules: LocaleRules, detect_language=None,
+          target_countries=None, locale_filter: bool = False, gender_mode: str = "off", name_gender=None,
+          exclude_agencies: bool = False) -> Judged:
+    """Which profiles go into the day tab: keyword → not an agency → country/language → gender.
+    Fills email/link/country/gender on the profiles it looks at."""
+    out = Judged([])
+    for p in profiles:
+        p.email = p.email or extract_email(p.name, p.bio)
+        p.bio_link = clean_link(p.bio_link or extract_link(p.bio))
+        if not (f := matched_fields(p, match_keywords)):
+            continue
+        if exclude_agencies and guess_agency(p).is_agency:
+            out.agencies.append(p)
+            continue
+        loc = guess_locale(p, detect_language, target_countries, rules)
+        p.country, p.language, p.locale_reasons = loc.country, loc.language, ", ".join(loc.reasons)
+        if locale_filter and loc.target is False:
+            out.dropped_locale += 1
+            continue
+        langs = [loc.language, *rules.languages.get(loc.country, ())]
+        guess = guess_gender(p, name_gender, loc.country, langs)
+        p.gender, p.gender_reasons = guess.label, ", ".join(guess.reasons)
+        if not keep(guess, gender_mode):
+            out.dropped_gender += 1
+            continue
+        out.matched.append((p, f))
+    return out
 
 
 def report(summary: RunSummary, sheet_url: str) -> str:
@@ -214,7 +240,7 @@ def report(summary: RunSummary, sheet_url: str) -> str:
     gender_line = f"- Giới tính (ước đoán): nữ {genders[FEMALE]}, nam {genders[MALE]}, " \
                   f"chưa rõ {len(summary.matched) - genders[FEMALE] - genders[MALE]}"
     if summary.gender_mode != "off":
-        gender_line += f" · bỏ {summary.dropped_male} account đoán là nam"
+        gender_line += f" · bỏ {summary.dropped_gender} account do bộ lọc giới tính ({summary.gender_mode})"
     from biofilter.store.settings_tab import country_name
     countries = Counter(country_name(p.country) or "NA" for p, _ in summary.matched)
     lines[-3:-3] = [
@@ -222,6 +248,11 @@ def report(summary: RunSummary, sheet_url: str) -> str:
         f"- Quốc gia: {', '.join(f'{k} {v}' for k, v in countries.most_common()) or '-'}"
         f" · bỏ {summary.dropped_locale} account thuộc nước/ngôn ngữ khác",
     ]
+    if summary.dropped_agencies:
+        names = ", ".join(f"@{p.username}" for p in summary.dropped_agencies[:15])
+        more = len(summary.dropped_agencies) - 15
+        lines.insert(-3, f"- Bỏ {len(summary.dropped_agencies)} account agency/nền tảng: {names}"
+                         + (f" và {more} account khác" if more > 0 else ""))
     if summary.warnings:
         lines[2:2] = ["### ⚠️ Cần xử lý"] + [f"- ⚠️ {w}" for w in summary.warnings] + [""]
     if summary.notes:
@@ -254,10 +285,11 @@ def apply_settings(cfg, store, file_queries: list[str]):
         return cfg, default_rules(tuple(cfg.target_countries)), file_queries, []
     s = parse_settings(grid, parse_language, match_keywords=cfg.match_keywords, platforms=cfg.platforms,
                        queries_per_run=cfg.queries_per_run, gender_filter=cfg.gender_filter,
-                       locale_filter=cfg.locale_filter)
+                       locale_filter=cfg.locale_filter, exclude_agencies=cfg.exclude_agencies)
     cfg = replace(cfg, match_keywords=s.match_keywords, platforms=s.platforms,
                   queries_per_run=s.queries_per_run, gender_filter=s.gender_filter,
-                  locale_filter=s.locale_filter, target_countries=s.enabled or cfg.target_countries)
+                  locale_filter=s.locale_filter, exclude_agencies=s.exclude_agencies,
+                  target_countries=s.enabled or cfg.target_countries)
     rules = LocaleRules(s.catalog, s.enabled) if s.enabled else default_rules(tuple(cfg.target_countries))
     return cfg, rules, s.queries or file_queries, s.warnings
 
@@ -333,7 +365,7 @@ def main(argv: list[str] | None = None) -> None:
         locale_filter=cfg.locale_filter, target_countries=cfg.target_countries,
         detect_language=detect_language, apify_enricher=enricher,
         apify_search_always=cfg.apify_queries_per_run > 0,
-        locale_rules=rules, warnings=settings_warnings,
+        locale_rules=rules, warnings=settings_warnings, exclude_agencies=cfg.exclude_agencies,
     )
     text = report(summary, store.url())
     print(text)

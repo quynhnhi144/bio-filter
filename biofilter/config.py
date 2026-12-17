@@ -26,6 +26,7 @@ class Config:
     match_keywords: list[str]
     gender_filter: str
     locale_filter: bool
+    exclude_agencies: bool
     target_countries: list[str]
     queries_file: Path
     queries_per_run: int
@@ -71,6 +72,8 @@ def load_config() -> Config:
         gender_filter=_env("GENDER_FILTER", "off").lower(),
         # on = drop accounts clearly outside the target countries/languages (see core/locale.py)
         locale_filter=_env("LOCALE_FILTER", "on").lower() != "off",
+        # on = drop agencies and creator platforms (see core/agency.py)
+        exclude_agencies=_env("EXCLUDE_AGENCIES", "on").lower() != "off",
         target_countries=[c.upper() for c in _csv("TARGET_COUNTRIES", "DE,NL,SE,FI,ES,DK,CH,FR,CZ,AU")],
         queries_file=Path(_env("QUERIES_FILE", "config/search_queries.txt")),
         queries_per_run=int(_env("QUERIES_PER_RUN", "6")),

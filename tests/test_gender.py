@@ -91,5 +91,5 @@ def test_pipeline_drops_men_keeps_women_and_unknown():
                 search_sources=[FakeSource(profiles)], apify=None, graph=None,
                 now=datetime(2026, 12, 5, 9, 0), gender_mode="not_male", name_gender=name_gender)
     assert {p.username: p.gender for p, _ in s.matched} == {"anna.ugc": FEMALE, "studio.ugc": UNKNOWN}
-    assert s.dropped_male == 1
+    assert s.dropped_gender == 1
     assert "https://www.instagram.com/dan.ugc/" in store.seen  # judged, so not re-checked

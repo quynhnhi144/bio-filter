@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 from biofilter.core.locale import CountrySpec
 
 PLATFORM_NAMES = {"instagram": "instagram", "tiktok": "tiktok"}
-GENDER_MODES = ("off", "not_male", "female")
+GENDER_MODES = ("off", "not_male", "female", "not_female", "male")
 MAX_QUERIES_PER_RUN = 10   # Searlo: 500 requests/month
 
 
@@ -22,6 +22,7 @@ class Settings:
     queries_per_run: int
     gender_filter: str
     locale_filter: bool
+    exclude_agencies: bool = True
     catalog: list[CountrySpec] = field(default_factory=list)
     enabled: list[str] = field(default_factory=list)
     queries: list[str] = field(default_factory=list)
@@ -29,9 +30,11 @@ class Settings:
 
 
 def _list(cell: str) -> list[str]:
+    """"UGC; creator," → ["UGC", "creator"]: commas or semicolons, stray punctuation and
+    quotes dropped (a trailing ";" once made "UGC;" the keyword and nothing matched)."""
     out, seen = [], set()
-    for x in (cell or "").split(","):
-        x = x.strip()
+    for x in re.split(r"[,;\n]", cell or ""):
+        x = x.strip().strip("\"'“”‘’.:;").strip()
         if x and x.lower() not in seen:
             seen.add(x.lower())
             out.append(x)
@@ -49,16 +52,17 @@ def _general(grid: list[list[str]], header_row: int) -> dict[str, str]:
 
 def parse_settings(grid: list[list[str]], parse_language: Callable[[str], str], *,
                    match_keywords: list[str], platforms: list[str], queries_per_run: int,
-                   gender_filter: str, locale_filter: bool) -> Settings:
+                   gender_filter: str, locale_filter: bool, exclude_agencies: bool = True) -> Settings:
     """`parse_language("Italian") -> "it"` ("" if undetectable); keyword args are the defaults."""
     warn: list[str] = []
     header_row = next((i for i, r in enumerate(grid) if "Enabled" in r and "Code" in r), None)
     if header_row is None:
-        return Settings(match_keywords, platforms, queries_per_run, gender_filter, locale_filter,
+        return Settings(match_keywords, platforms, queries_per_run, gender_filter, locale_filter, exclude_agencies,
                         warnings=["Settings: không thấy bảng Countries (dòng tiêu đề Enabled/Code), dùng cấu hình mặc định"])
 
     g = _general(grid, header_row)
-    s = Settings(match_keywords, platforms, queries_per_run, gender_filter, locale_filter, warnings=warn)
+    s = Settings(match_keywords, platforms, queries_per_run, gender_filter, locale_filter, exclude_agencies,
+                 warnings=warn)
 
     if words := _list(g.get("match keywords", "")):
         s.match_keywords = words
@@ -83,6 +87,11 @@ def parse_settings(grid: list[list[str]], parse_language: Callable[[str], str], 
             s.locale_filter = raw == "on"
         else:
             warn.append(f"Settings: Locale filter '{raw}' không hợp lệ, dùng {'on' if locale_filter else 'off'}")
+    if raw := g.get("exclude agencies", "").lower():
+        if raw in ("on", "off"):
+            s.exclude_agencies = raw == "on"
+        else:
+            warn.append(f"Settings: Exclude agencies '{raw}' không hợp lệ, dùng {'on' if exclude_agencies else 'off'}")
 
     header = [h.strip() for h in grid[header_row]]
 

@@ -12,7 +12,7 @@ from biofilter.core.links import INSTAGRAM
 from biofilter.core.queries import QueryStats
 from biofilter.models import Profile
 from biofilter.store import day_tab_name
-from biofilter.store.settings_tab import SETTINGS_TAB, country_name, write_settings_tab
+from biofilter.store.settings_tab import SETTINGS_TAB, country_name, upgrade_settings_tab, write_settings_tab
 
 # Everything written to the Sheet is English (user rule). Columns as kept in the 03-12-2026 tab.
 DAY_HEADER = ["Account Name", "Username", "Platform", "Link Account", "Bio", "Search Keyword",
@@ -101,7 +101,11 @@ class SheetStore:
         except gspread.WorksheetNotFound:
             write_settings_tab(self.book, default_enabled)
             ws = self.book.worksheet(SETTINGS_TAB)
-        return ws.get_all_values()
+        grid = ws.get_all_values()
+        # a newer version's settings rows (e.g. "Exclude agencies"): added in place
+        if upgrade_settings_tab(self.book, grid):
+            grid = ws.get_all_values()
+        return grid
 
     def load_seen(self) -> set[str]:
         return set(self._tab("_seen", SEEN_HEADER, hidden=True).col_values(1)[1:])

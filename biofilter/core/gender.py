@@ -201,9 +201,14 @@ def guess_gender(profile, name_gender: Callable[..., str | None] | None = None,
 
 
 def keep(guess: GenderGuess, mode: str) -> bool:
-    """mode: 'not_male' (default: women + unknown), 'female' (women only), 'off'."""
+    """mode: 'off' (everyone), 'not_male' (women + unknown), 'female' (women only),
+    'not_female' (men + unknown), 'male' (men only)."""
     if mode == "female":
         return guess.label == FEMALE
     if mode == "not_male":
         return guess.label != MALE
+    if mode == "male":
+        return guess.label == MALE
+    if mode == "not_female":
+        return guess.label != FEMALE
     return True

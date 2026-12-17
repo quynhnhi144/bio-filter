@@ -31,9 +31,11 @@ config/search_queries.txt
 
 ## Tab Settings (`core/settings.py`, `store/settings_tab.py`)
 Mỗi lần chạy, tool đọc tab **Settings** của Sheet: nước nào được tick (Enabled), ngôn ngữ, tên nước,
-thành phố, đầu số, tên miền, từ khoá tìm kiếm của từng nước, và 5 cài đặt chung (Match keywords,
-Platforms, Keywords per run 1–10, Gender filter, Locale filter). Ô sai → bỏ qua, dùng mặc định và
-cảnh báo ⚠️ trong báo cáo. Không có tab Settings → tool tự tạo. Token và trần chi phí **không**
+thành phố, đầu số, tên miền, từ khoá tìm kiếm của từng nước, và 6 cài đặt chung (Match keywords,
+Platforms, Keywords per run 1–10, Gender filter, Locale filter, Exclude agencies). Danh sách cách nhau
+bằng dấu phẩy hoặc chấm phẩy. Ô sai → bỏ qua, dùng mặc định và cảnh báo ⚠️ trong báo cáo. Không có tab
+Settings → tool tự tạo. Tab cũ thiếu cài đặt mới → tool chèn thêm dòng (`upgrade_settings_tab`), không
+dựng lại tab, không đổi giá trị người dùng. Token và trần chi phí **không**
 nằm ở đây (GitHub Secrets).
 
 Danh mục 245 nước (`config/countries.csv`) sinh bằng `tools/build_country_catalog.py` từ Unicode CLDR
@@ -67,6 +69,21 @@ rất giống nhau, nên ca sát nút được tính cho ngôn ngữ mục tiêu
 
 **Giữ / bỏ**: đúng nước **hoặc** đúng ngôn ngữ → giữ · chắc chắn nước khác (🇺🇸, London…) hoặc bio
 bằng ngôn ngữ khác (không phải tiếng Anh) → bỏ · không rõ → giữ, ghi NA. Account bị bỏ vẫn vào `_seen`.
+
+## Loại agency (`core/agency.py`)
+Account của agency/nền tảng creator (không phải creator cá nhân) bị bỏ khi Exclude agencies = on.
+Dấu hiệu, mỗi cái 1 điểm, cần **2 điểm** để bỏ:
+- từ "agency" (agencia, agentur, agence, byrå…) **trong tên hoặc username** (2 điểm), hoặc "platform",
+  "network", "nätverk" trong tên (2 điểm); chỉ có trong bio thì 1 điểm;
+- nói như công ty: "we help brands", "somos", "creamos", "vi driver", "propojujeme";
+- coi creator là nguồn cung: "+2.500 creators", "find UGC creators", "creators & brands",
+  "partner för…", "platform", "recruitment";
+- tên là "creators" số nhiều (không phải cặp đôi: "Real Creators" bị tính, "Dan & Amber | UGC Creators" thì không);
+- "Management" trong tên (1 điểm: có thể là creator làm thêm quản lý mạng xã hội).
+
+Email, link và @handle bị bỏ trước khi xét, nên creator ghi "mgmt: x@agency.com", "owner: @abc_agency",
+"CEO @loulou | Agencia RRSS" vẫn được giữ. Báo cáo lần chạy liệt kê account bị bỏ để kiểm tra lại.
+Thử trên 498 account trong Sheet (12/2026): bỏ 17 agency/nền tảng, không bỏ nhầm creator nào đã xem.
 
 ## Email & Portfolio link (`core/contact.py`)
 Ưu tiên trường có sẵn từ nguồn (ô website, email business qua Apify). Không có thì tìm trong bio:

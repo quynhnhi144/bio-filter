@@ -95,3 +95,50 @@ def test_account_the_budget_did_not_reach_stays_unseen():
             apify_enricher=enricher)
     assert "https://www.instagram.com/ugc.withnadia/" in store.seen
     assert "https://www.instagram.com/maybe.creator/" not in store.seen
+
+
+class _Resp:
+    def __init__(self, data):
+        self.data = data
+
+    def json(self):
+        return self.data
+
+    def raise_for_status(self):
+        pass
+
+
+class _DroppedConnection:
+    """run-sync drops; the run itself finished on Apify's side."""
+    def __init__(self, run):
+        self.headers, self.run, self.gets = {}, run, []
+
+    def post(self, *a, **kw):
+        import requests
+        raise requests.ConnectionError("Connection reset by peer")
+
+    def get(self, url, **kw):
+        self.gets.append(url)
+        if url.endswith("/runs/last"):
+            return _Resp({"data": self.run})
+        return _Resp([{"username": "anna", "biography": "UGC creator"}])
+
+
+def test_dropped_connection_takes_the_finished_runs_items():
+    from datetime import datetime, timezone
+
+    from biofilter.sources.apify import ApifyClient
+    run = {"status": "SUCCEEDED", "startedAt": datetime.now(timezone.utc).isoformat(), "defaultDatasetId": "ds1"}
+    client = ApifyClient("t", session=_DroppedConnection(run))
+    assert client.run_actor("a~b", {}, 1, 0.1) == [{"username": "anna", "biography": "UGC creator"}]
+
+
+def test_dropped_connection_with_no_new_run_still_fails():
+    import pytest
+    import requests
+
+    from biofilter.sources.apify import ApifyClient
+    old = {"status": "SUCCEEDED", "startedAt": "2026-01-01T00:00:00Z", "defaultDatasetId": "old"}
+    client = ApifyClient("t", session=_DroppedConnection(old))
+    with pytest.raises(requests.ConnectionError):
+        client.run_actor("a~b", {}, 1, 0.1)

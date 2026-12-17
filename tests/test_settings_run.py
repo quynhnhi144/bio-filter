@@ -144,6 +144,7 @@ def test_apply_settings_and_run():
         queries_per_run: int = 6
         gender_filter: str = "off"
         locale_filter: bool = True
+        exclude_agencies: bool = True
         target_countries: list = field(default_factory=lambda: ["DE"])
 
     store = SettingsStore(grid(["IT"], general={"Keywords per run": "2"}))
@@ -176,3 +177,21 @@ def test_gender_uses_the_enabled_countrys_language():
                 locale_filter=True, name_gender=name_gender,
                 detect_language=language_detector(frozenset(r.wanted_langs)), locale_rules=r)
     assert s.matched[0][0].gender == "female" and "creatrice" in s.matched[0][0].gender_reasons
+
+
+def test_match_keywords_accept_semicolons_and_stray_punctuation():
+    # 15-12-2026: "UGC;" was taken literally and nothing matched
+    assert settings(["DE"], general={"Match keywords": "UGC;"}).match_keywords == ["UGC"]
+    assert settings(["DE"], general={"Match keywords": 'UGC; "creator",'}).match_keywords == ["UGC", "creator"]
+
+
+def test_exclude_agencies_setting():
+    assert settings(["DE"]).exclude_agencies is True
+    assert settings(["DE"], general={"Exclude agencies": "off"}).exclude_agencies is False
+    s = settings(["DE"], general={"Exclude agencies": "maybe"})
+    assert s.exclude_agencies is True and any("Exclude agencies" in w for w in s.warnings)
+
+
+def test_gender_filter_accepts_men_options():
+    assert settings(["DE"], general={"Gender filter": "male"}).gender_filter == "male"
+    assert settings(["DE"], general={"Gender filter": "not_female"}).gender_filter == "not_female"

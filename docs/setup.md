@@ -164,15 +164,16 @@ Repo → **Settings → Secrets and variables → Actions**.
 | `IG_USER_ID` | (bước 5), tuỳ chọn |
 
 **Tab Variables** (tuỳ chọn; không đặt thì dùng giá trị mặc định). Khi Sheet đã có tab **Settings**,
-các ô trong tab đó được ưu tiên cho `MATCH_KEYWORDS`, `GENDER_FILTER`, `LOCALE_FILTER`,
+các ô trong tab đó được ưu tiên cho `MATCH_KEYWORDS`, `GENDER_FILTER`, `LOCALE_FILTER`, `EXCLUDE_AGENCIES`,
 `TARGET_COUNTRIES` (cột Enabled), `QUERIES_PER_RUN` (Keywords per run) và `PLATFORMS`; Variables
 chỉ còn cần cho trần chi phí/lượt và cấu hình actor:
 
 | Tên | Mặc định | Ý nghĩa |
 |---|---|---|
 | `MATCH_KEYWORDS` | `UGC` | Keyword để lọc, nhiều keyword cách nhau bằng dấu phẩy |
-| `GENDER_FILTER` | `off` | Giới tính luôn được đoán và ghi vào cột Gender. `off` = giữ cả nam lẫn nữ · `not_male` = bỏ account đoán chắc là Nam · `female` = chỉ giữ Nữ |
+| `GENDER_FILTER` | `off` | Giới tính luôn được đoán và ghi vào cột Gender. `off` = giữ cả nam lẫn nữ · `not_male` = bỏ account đoán chắc là Nam · `female` = chỉ giữ Nữ · `not_female` = bỏ account đoán chắc là Nữ · `male` = chỉ giữ Nam |
 | `LOCALE_FILTER` | `on` | `on` = bỏ account đoán chắc là ở nước khác / viết bio bằng ngôn ngữ khác; account không rõ vẫn giữ (ghi NA) · `off` = không lọc, chỉ ghi cột |
+| `EXCLUDE_AGENCIES` | `on` | `on` = bỏ account của agency / nền tảng creator (xem docs/architecture.md) · `off` = giữ |
 | `TARGET_COUNTRIES` | `DE,NL,SE,FI,ES,DK,CH,FR,CZ,AU` | Các nước mục tiêu (mã 2 chữ). Ngôn ngữ mục tiêu suy ra từ đây: Đức, Hà Lan, Thuỵ Điển, Phần Lan, Tây Ban Nha, Đan Mạch, Pháp, Séc (Úc: nhận qua dấu hiệu quốc gia, không qua ngôn ngữ) |
 | `QUERIES_PER_RUN` | `6` | Số từ khoá tìm kiếm mỗi lần chạy |
 | `PLATFORMS` | `instagram,tiktok` | Nền tảng |

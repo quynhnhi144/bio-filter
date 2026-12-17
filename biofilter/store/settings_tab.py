@@ -2,9 +2,9 @@
 
 Layout (all English, like everything in the Sheet):
   row 1     title + how to use
-  rows 2-6  general settings: label · value (dropdown) · what it does
-  row 8     header of the country catalog
-  row 9+    one row per country (config/countries.csv); tick "Enabled" to target it
+  rows 2-7  general settings: label · value (dropdown) · what it does
+  row 9     header of the country catalog (found by its "Enabled"/"Code" cells, not its number)
+  row 10+   one row per country (config/countries.csv); tick "Enabled" to target it
 
 Budget caps and API keys are deliberately NOT here: they stay in GitHub Secrets.
 """
@@ -14,6 +14,8 @@ from functools import lru_cache
 from pathlib import Path
 
 SETTINGS_TAB = "Settings"
+
+
 def _catalog_path() -> Path:
     """config/countries.csv: from the working directory (GitHub Actions runs in the repo and
     installs the package non-editable, so __file__ is in site-packages), else next to the code."""
@@ -36,12 +38,19 @@ GENERAL = [
     ("Platforms", "Instagram, TikTok", ["Instagram, TikTok", "Instagram", "TikTok"], "Where to search."),
     ("Keywords per run", "6", [str(n) for n in range(1, 11)],
      "Search keywords used per run. Each uses about 1 of the 500 monthly Searlo requests."),
-    ("Gender filter", "off", ["off", "not_male", "female"],
-     "off = keep everyone (Gender column only) · not_male = women + unknown · female = women only."),
+    ("Gender filter", "off", ["off", "not_male", "female", "not_female", "male"],
+     "off = keep everyone (Gender column only) · not_male = women + unknown · female = women only · "
+     "not_female = men + unknown · male = men only."),
     ("Locale filter", "on", ["on", "off"],
      "on = drop accounts clearly outside the enabled countries and languages · off = keep all."),
+    ("Exclude agencies", "on", ["on", "off"],
+     "on = drop agencies and creator platforms (\"UGC Agency\", \"we connect brands & creators\") · "
+     "off = keep them. Creators who only mention their agency are kept."),
 ]
-HEADER_ROW = 2 + len(GENERAL) + 1   # 8
+# Help texts written by older versions: replaced on upgrade (anything else was the user's).
+OLD_HELP = {"Gender filter": ["off = keep everyone (Gender column only) · not_male = women + unknown · "
+                              "female = women only."]}
+HEADER_ROW = 2 + len(GENERAL) + 1   # 9
 COUNTRY_HEADER = ["Enabled", "Code", "Country", "Languages", "Country words", "Cities", "Phone",
                   "Domain", "Search keywords", "Notes"]
 WIDTHS = {"Enabled": 70, "Code": 55, "Country": 150, "Languages": 150, "Country words": 260,
@@ -155,9 +164,22 @@ def write_settings_tab(book, enabled: list[str]) -> None:
         req.append({"updateDimensionProperties": {
             "range": {"sheetId": sid, "dimension": "COLUMNS", "startIndex": i, "endIndex": i + 1},
             "properties": {"pixelSize": WIDTHS[name]}, "fields": "pixelSize"}})
-    # general settings: label A:B (grey, bold) · value C (yellow, dropdown) · help D:J (grey text)
-    for k, (_, _, allowed, _) in enumerate(GENERAL):
-        r = 1 + k
+    req += _general_requests(sid, list(zip(range(1, 1 + len(GENERAL)), GENERAL)), n_cols)
+    book.batch_update({"requests": req})
+
+
+def _general_requests(sid: int, placed: list[tuple[int, tuple]], n_cols: int) -> list[dict]:
+    """Format general settings rows, given as (0-based sheet row, GENERAL entry): label A:B
+    (grey, bold) · value C (yellow, dropdown) · help D:J (grey text)."""
+    def rng(r0, r1, c0, c1):
+        return {"sheetId": sid, "startRowIndex": r0, "endRowIndex": r1, "startColumnIndex": c0, "endColumnIndex": c1}
+
+    def fmt(r, fields, **f):
+        return {"repeatCell": {"range": r, "cell": {"userEnteredFormat": f}, "fields": fields}}
+
+    line = {"style": "SOLID", "colorStyle": {"rgbColor": {}}}
+    req = []
+    for r, (_, _, allowed, _) in placed:
         req += [
             {"mergeCells": {"range": rng(r, r + 1, 0, 2), "mergeType": "MERGE_ALL"}},
             {"mergeCells": {"range": rng(r, r + 1, 3, n_cols), "mergeType": "MERGE_ALL"}},
@@ -167,12 +189,58 @@ def write_settings_tab(book, enabled: list[str]) -> None:
                 backgroundColor=_rgb(VALUE_BG), horizontalAlignment="CENTER", verticalAlignment="MIDDLE"),
             fmt(rng(r, r + 1, 3, n_cols), "userEnteredFormat(textFormat,verticalAlignment)",
                 textFormat={"foregroundColor": _rgb("#666666")}, verticalAlignment="MIDDLE"),
+            {"updateBorders": {"range": rng(r, r + 1, 0, 3), **{s: line for s in ("top", "bottom", "left", "right")}}},
         ]
         if allowed:
             req.append({"setDataValidation": {"range": rng(r, r + 1, 2, 3), "rule": {
                 "condition": {"type": "ONE_OF_LIST", "values": [{"userEnteredValue": v} for v in allowed]},
                 "strict": True, "showCustomUi": True}}})
-    req.append({"updateBorders": {"range": rng(1, 1 + len(GENERAL), 0, 3),
-                                  **{s: line for s in ("top", "bottom", "left", "right", "innerHorizontal",
-                                                       "innerVertical")}}})
+    return req
+
+
+def settings_upgrade(grid: list[list[str]]) -> tuple[int, list[tuple], list[tuple[int, str]]] | None:
+    """What an existing tab lacks, from its values: (0-based row to insert new settings at,
+    missing GENERAL entries, [(row, new help)] for help texts still an older version's).
+    None if it is up to date (or has no catalog header to anchor on)."""
+    header = next((i for i, r in enumerate(grid) if "Enabled" in r and "Code" in r), None)
+    if header is None:
+        return None
+    labels = {r[0].strip(): i for i, r in enumerate(grid[:header]) if r and r[0].strip()}
+    missing = [g for g in GENERAL if g[0] not in labels]
+    stale = [(labels[g[0]], g[3]) for g in GENERAL
+             if g[0] in labels and len(grid[labels[g[0]]]) > 3
+             and grid[labels[g[0]]][3].strip() in OLD_HELP.get(g[0], [])]
+    if not missing and not stale:
+        return None
+    known = [labels[g[0]] for g in GENERAL if g[0] in labels]
+    return (max(known) + 1 if known else 1), missing, stale
+
+
+def upgrade_settings_tab(book, grid: list[list[str]]) -> bool:
+    """Bring an existing tab up to date without rebuilding it: insert the general settings
+    it lacks under the last one, replace help texts still an older version's, refresh the
+    dropdowns. The user's values and the country catalog are untouched. True if changed."""
+    plan = settings_upgrade(grid)
+    if plan is None:
+        return False
+    at, missing, stale = plan
+    ws = book.worksheet(SETTINGS_TAB)
+    sid, n_cols = ws.id, max(len(COUNTRY_HEADER), ws.col_count)
+    if missing:
+        book.batch_update({"requests": [{"insertDimension": {
+            "range": {"sheetId": sid, "dimension": "ROWS", "startIndex": at, "endIndex": at + len(missing)},
+            "inheritFromBefore": True}}]})
+    shift = lambda row: row + len(missing) if row >= at else row   # noqa: E731 (rows below the insert moved)
+    values = [{"range": f"A{at + 1 + k}:D{at + 1 + k}", "values": [[label, "", value, help_]]}
+              for k, (label, value, _, help_) in enumerate(missing)]
+    values += [{"range": f"D{shift(row) + 1}", "values": [[help_]]} for row, help_ in stale]
+    ws.batch_update(values, value_input_option="RAW")
+
+    header = next(i for i, r in enumerate(grid) if "Enabled" in r and "Code" in r)
+    labels = {r[0].strip(): shift(i) for i, r in enumerate(grid[:header]) if r and r[0].strip()}
+    labels.update({g[0]: at + k for k, g in enumerate(missing)})
+    req = _general_requests(sid, [(labels[g[0]], g) for g in GENERAL], n_cols)
+    req.append({"updateSheetProperties": {"properties": {"sheetId": sid, "gridProperties": {
+        "frozenRowCount": shift(header) + 1}}, "fields": "gridProperties.frozenRowCount"}})
     book.batch_update({"requests": req})
+    return True
